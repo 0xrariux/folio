@@ -302,6 +302,11 @@ pub fn import_legacy(html: &str) -> Vec<NoteBlock> {
             Block::Numbered(_) => Kind::Numbered,
             Block::Quote => Kind::Quote,
             Block::Code => Kind::Code,
+            Block::Heading(1) => Kind::Heading1,
+            Block::Heading(2) => Kind::Heading2,
+            // Folio stores three heading levels. Preserve deeper headings as level 3.
+            Block::Heading(_) => Kind::Heading3,
+            Block::Rule => Kind::Divider,
         };
         // Keep soft line breaks and multi-line code inside their original block.
         if (paragraph.soft_break || kind == Kind::Code)

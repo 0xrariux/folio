@@ -15,7 +15,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNE_PATCHES = {
-    "accesskit_atspi_common", "accesskit_macos", "accesskit_windows", "naga",
+    "accesskit_atspi_common", "accesskit_macos", "accesskit_unix", "accesskit_windows", "naga",
     "parley_engine", "sctk-adwaita", "wgpu-hal", "winit",
 }
 

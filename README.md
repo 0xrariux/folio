@@ -1,6 +1,6 @@
 # Folio
 
-[![Rust 1.100.0](https://img.shields.io/badge/Rust-1.100.0-3E643C?logo=rust&logoColor=white)](rust-toolchain.toml)
+[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-3E643C?logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Turso 0.8.4](https://img.shields.io/badge/Turso-0.8.4-2A392C?logo=turso&logoColor=white)](Cargo.toml)
 [![Active development](https://img.shields.io/badge/Status-Active_development-99BD92)](CHANGELOG.md)
 [![MIT license](https://img.shields.io/badge/License-MIT-596356)](LICENSE)

@@ -461,7 +461,7 @@ impl State {
                 })
                 .collect()
         };
-        if pasted.len() <= 1 {
+        if pasted.len() <= 1 && !pasted.first().is_some_and(|b| b.kind == Kind::Divider) {
             if let Some(html) = content.html() {
                 let mut fragment = TextEdit::from_html(html);
                 let plain = content.text();
@@ -492,9 +492,20 @@ impl State {
             return false;
         }
         if content.text().ends_with('\n')
-            && pasted.last().is_some_and(|b| b.plain_text().is_empty())
+            && pasted
+                .last()
+                .is_some_and(|b| b.kind != Kind::Divider && b.plain_text().is_empty())
         {
             pasted.pop();
+        }
+        // A divider cannot hold surrounding text or receive editor focus.
+        if pasted.first().is_some_and(|b| b.kind == Kind::Divider)
+            && !self.blocks[index].edit.text.is_empty()
+        {
+            pasted.insert(0, NoteBlock::new(Kind::Text));
+        }
+        if pasted.last().is_some_and(|b| b.kind == Kind::Divider) {
+            pasted.push(NoteBlock::new(Kind::Text));
         }
         if pasted.len() <= 1 {
             return false;

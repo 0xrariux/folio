@@ -1,3 +1,47 @@
+# Dependency upgrade — December 6, 2026
+
+Folio 0.16.2 pins Rune and Rune Kit to **`b33c26be5791fae3de2d89fd50feb55df7edb164`**,
+the `dev` head fetched on December 6 (Europe/Paris). It is **1,454 commits**
+ahead of `3f208ba8`. The review uses both the consolidated changelog and its
+unreleased fragments because the interval includes an archive of older fragments.
+[Exact revision comparison](https://github.com/anomalyco/rune/compare/3f208ba8cce7693298c5b0e2618623e4a1740434...b33c26be5791fae3de2d89fd50feb55df7edb164) ·
+[Rune changelog](https://github.com/anomalyco/rune/blob/b33c26be5791fae3de2d89fd50feb55df7edb164/CHANGELOG.md).
+
+| Change | Folio adaptation |
+|---|---|
+| Rune rich text recognizes `Block::Heading` and `Block::Rule` | Map HTML headings onto Folio’s three levels and rules onto its divider. Keep surrounding text in editable blocks when pasting dividers. Legacy HTML and rich clipboard paste use the same conversion. |
+| New `accesskit_unix` adapter patch pairs with `accesskit_atspi_common` | Resolve all nine vendor patches from the pinned Rune commit. Packaging rejects a missing Unix patch, even on macOS, where this adapter is not compiled. |
+| AppKit startup, native Metal, IME, focus and virtual rows have fixes, and offscreen rendering defaults to sRGB blending | Keep Folio’s existing editor, widget and window APIs. Compare demo renders and exercise keyboard, drag, secure fields and virtual table interactions. |
+| Rust 1.100.1 fixes an `Iterator` inference regression | Pin the patch release in `rust-toolchain.toml`. [Rust announcement](https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/). |
+| Serde JSON 1.0.154 → 1.0.156 | Resolve the patch through `Cargo.lock`. The releases improve number deserialization and error text. [1.0.155 notes](https://github.com/serde-rs/json/releases/tag/v1.0.155) · [1.0.156 notes](https://github.com/serde-rs/json/releases/tag/v1.0.156). |
+
+The other direct crates already match crates.io’s stable versions. `cargo update`
+also refreshes compatible transitive dependencies, including the SVG renderer and
+Rustls. Turso stays on [0.8.4](https://github.com/tursodatabase/turso/releases/tag/v0.8.4).
+Folio 0.16.2 retains SQL schema 4, document format 7, and the same storage contract
+as 0.16.1. The frozen compatibility fixtures and their producer remain unchanged.
+
+Validation on Apple Silicon macOS:
+
+- `cargo check --locked --all-targets`, formatting, and Clippy with warnings denied passed.
+- `cargo test --locked --all-targets` passed **199 tests**. Two historical helper
+  tests remain intentionally ignored. The new rich paste regression covers both
+  an isolated rule and a rule after formatted headings, including text and focus
+  after insertion and undo. The existing suites exercise virtual tables, Unicode,
+  drag cancellation, secure inputs and historical notebooks.
+- All **10 Python tests** passed. The lockfile resolves 25 Rune/vendor packages
+  to the exact pin, including all nine patches, and the 17 direct registry
+  dependencies match the verified stable versions.
+- Eight scripted Metal captures succeeded with API validation enabled. They cover
+  resizing a window and table column, completed tasks, active block drag, Vanille,
+  narrow Settings, search, Dashboard and Library. Demo runs use synthetic data.
+- `python3 scripts/build-app.py --development --verify-storage` built the macOS
+  bundle and passed **26** storage and module tests in the production profile.
+  Strict code-signature verification passed. `--release-info` reports Folio
+  0.16.2, Rust 1.100.1, the new Rune pin and the unchanged storage contract.
+
+---
+
 # Dependency upgrade — November 24, 2026
 
 Folio 0.16.1 pins Rune **`3f208ba8cce7693298c5b0e2618623e4a1740434`**, the official

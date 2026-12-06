@@ -30,7 +30,7 @@ class RuneProvenance(unittest.TestCase):
             build_app.rune_checkout(self.metadata, self.manifest, self.pin)
 
     def test_missing_new_vendor_patches_are_refused_even_if_the_app_can_compile(self):
-        for name in ['naga', 'accesskit_atspi_common']:
+        for name in ['naga', 'accesskit_atspi_common', 'accesskit_unix']:
             with self.subTest(name=name):
                 manifest = copy.deepcopy(self.manifest)
                 del manifest['patch']['crates-io'][name]

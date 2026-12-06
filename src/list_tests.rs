@@ -235,6 +235,55 @@ fn numbered_lists_continue_across_children_restart_and_reset_at_new_parents() {
 }
 
 #[test]
+fn rich_paste_keeps_headings_and_a_trailing_rule_as_blocks_without_hiding_text() {
+    let mut rt = app(vec![block("root", Kind::Text, 0, "suite")]);
+    tap(&mut rt, &input_key("root"));
+    rt.update(|s, _| s.blocks[0].edit.set_caret(0));
+    rt.frame(0.0);
+    rt.paste_content(
+        ClipboardContent::new("Début\nIntroduction\nDétail\n")
+            .with_html("<p>Début</p><h2><em>Introduction</em></h2><h5>Détail</h5><hr>"),
+    );
+    rt.frame(0.0);
+    assert_eq!(
+        rt.state
+            .blocks
+            .iter()
+            .map(|b| b.data.kind)
+            .collect::<Vec<_>>(),
+        [
+            Kind::Text,
+            Kind::Heading2,
+            Kind::Heading3,
+            Kind::Divider,
+            Kind::Text
+        ]
+    );
+    assert!(
+        rt.state.blocks[1]
+            .data
+            .html
+            .contains("<em>Introduction</em>")
+    );
+    assert_eq!(rt.state.blocks[4].edit.text, "suite");
+    assert_eq!(
+        rt.state.active.as_deref(),
+        Some(rt.state.blocks[4].data.id.as_str())
+    );
+    key(&mut rt, Key::Command('z'), false, true);
+    assert_eq!(rt.state.blocks.len(), 1);
+    assert_eq!(rt.state.blocks[0].edit.text, "suite");
+    rt.update(|s, _| s.blocks[0].edit.set_caret(2));
+    rt.frame(0.0);
+    rt.paste_content(ClipboardContent::new("\n").with_html("<hr>"));
+    rt.frame(0.0);
+    assert_eq!(rt.state.blocks.len(), 3);
+    assert_eq!(rt.state.blocks[0].edit.text, "su");
+    assert_eq!(rt.state.blocks[1].data.kind, Kind::Divider);
+    assert_eq!(rt.state.blocks[2].edit.text, "ite");
+}
+
+#[test]
 fn paste_creates_real_list_items_preserves_rich_selection_and_undo_is_atomic() {
     let mut rt = app(vec![block("root", Kind::Text, 0, "avant après")]);
     tap(&mut rt, &input_key("root"));

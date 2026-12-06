@@ -40,11 +40,10 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 | Published stable build | immutable Git tag `vVERSION`, signed GitHub Release assets |
 | Running executable | `folio --release-info`, also embedded in `Contents/Resources/build-info.json` |
 
-The current source pins Rust **1.100.0** and Rune
-`3f208ba8cce7693298c5b0e2618623e4a1740434`. Turso is **0.8.4**, with
-its unused optional FTS extension disabled for compiler compatibility; the
-notebook formats are unchanged. The engine update advances the storage contract
-and requires a manual upgrade from Turso 0.8.3 builds. See [upgrade notes](RUNE_UPDATE.md).
+The current source pins Rust **1.100.1**, Rune
+`b33c26be5791fae3de2d89fd50feb55df7edb164`, and Turso **0.8.4** with optional
+FTS disabled. Folio 0.16.2 uses the same storage contract as 0.16.1. Upgrades
+from Turso 0.8.3 builds follow the manual procedure in the [upgrade notes](RUNE_UPDATE.md).
 
 Rune's crate version alone is insufficient: its Git revision and vendor patches
 are part of each build. The build script checks all manifest pins and resolved

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.2
+
+- Update Rune and Rune Kit to `b33c26be5791fae3de2d89fd50feb55df7edb164`.
+  Align the nine vendor patches, including the new Unix AccessKit adapter.
+- Import Rune’s HTML headings and rules as Folio headings and dividers. Keep
+  text around a pasted divider editable and preserve the existing document format.
+- Pin Rust 1.100.1, update Serde JSON to 1.0.156 and refresh compatible resolved
+  dependencies. Turso remains on 0.8.4. [Upgrade notes](docs/RUNE_UPDATE.md).
+
 ## 0.16.1
 
 - Add Vanille, a pastel-yellow light palette with cream surfaces, honey accents

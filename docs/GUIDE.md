@@ -19,7 +19,7 @@ cd folio
 cargo run --locked
 ```
 
-`rust-toolchain.toml` selects Rust 1.100.0. `Cargo.lock` resolves published
+`rust-toolchain.toml` selects Rust 1.100.1. `Cargo.lock` resolves published
 libraries, including Turso 0.8.4. Cargo downloads Rune and its vendor patches at the full Git SHA recorded in
 `Cargo.toml` and `folio-update.json`; it does not use a neighboring Rune checkout.
 The first compilation can take several minutes.
