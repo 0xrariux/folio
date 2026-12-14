@@ -205,7 +205,7 @@ pub(super) fn links(s: &State, p: Palette) -> El {
                 .center_y()
                 .radius(5.0)
                 .hover(p.tint)
-                .on_press_tx(move |s: &mut State, tx| s.link_page(&id, tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.link_page(&id, tx))
                 .child(super::icons::page_icon(page, 16.0, p.muted, p))
                 .child(
                     label(page.display_title(), 12.0, p.ink)

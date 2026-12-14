@@ -39,3 +39,31 @@ fn vanilla_keeps_text_readable_on_pastel_yellow_surfaces() {
         assert!(contrast(p.faint, background) >= 3.);
     }
 }
+
+#[test]
+fn action_icons_contrast_with_normal_and_highlighted_surfaces() {
+    use folio::icons::{ARCHIVE, controls as g};
+    let palettes = DarkPalette::ALL
+        .into_iter()
+        .map(|theme| palette(true, theme))
+        .chain(
+            super::LightPalette::ALL
+                .into_iter()
+                .map(super::light_palette),
+        );
+    for p in palettes {
+        for glyph in [
+            &g::PLUS,
+            &g::TRASH,
+            &g::LOCK,
+            &ARCHIVE,
+            &g::COPY,
+            &g::EXPORT,
+        ] {
+            let ink = super::icons::action_color(glyph, p);
+            for background in [p.bg, p.sidebar, p.tint] {
+                assert!(contrast(ink, background) >= 3., "{}", glyph.name);
+            }
+        }
+    }
+}

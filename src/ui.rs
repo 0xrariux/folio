@@ -38,6 +38,11 @@ pub(super) struct Palette {
     pub accent: Color,
     pub tint: Color,
 }
+impl Palette {
+    fn text_selection(self) -> Color {
+        self.accent.alpha(if self.dark { 0.44 } else { 0.28 })
+    }
+}
 fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color {
         r: rune::color::srgb_decode(r as f32 / 255.0),
@@ -151,7 +156,9 @@ fn light_palette(choice: LightPalette) -> Palette {
 }
 
 pub(super) fn label(value: impl Into<String>, size: f32, color: Color) -> El {
-    text(value).font(TextStyle::new(size, 400.0)).color(color)
+    text(value.into())
+        .font(TextStyle::new(size, 400.0))
+        .color(color)
 }
 pub(super) fn button(
     key: impl Into<String>,
@@ -160,7 +167,7 @@ pub(super) fn button(
     f: impl Fn(&mut State, &mut rune::Tx) + 'static,
 ) -> El {
     row()
-        .key(key)
+        .key(key.into())
         .role("button")
         .label(title)
         .focusable(true)
@@ -170,7 +177,7 @@ pub(super) fn button(
         .radius(5.0)
         .hover(p.ink.alpha(0.065))
         .press(p.ink.alpha(0.1))
-        .on_press_tx(f)
+        .on_press(f)
 }
 pub(super) fn action(
     key: impl Into<String>,
@@ -180,6 +187,16 @@ pub(super) fn action(
 ) -> El {
     button(key, title, p, f).child(label(title, 12.0, p.muted))
 }
+
+fn footer_row(p: Palette) -> El {
+    row()
+        .w_full()
+        .h(39.0)
+        .min_h(39.0)
+        .center_y()
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.line)
+}
+
 pub fn view(state: &State, cx: &mut Cx<State>) -> El {
     let p = if state.dark {
         palette(true, state.workspace.preferences.dark_palette)
@@ -256,12 +273,10 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
         main = main.child(notice);
     }
     main = main.child(
-        row()
-            .h(39.0)
+        footer_row(p)
+            .key("content-footer")
             .px(20.0)
             .gap(4.0)
-            .center_y()
-            .border_sides([1.0, 0.0, 0.0, 0.0], p.line)
             .child(
                 rune::icon(
                     if matches!(state.phase, Phase::Failed(_))
@@ -325,9 +340,11 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
                 .min_h(0.0)
                 .child(sidebar::view(state, p))
                 .child(
-                    el().key("sidebar-resize")
+                    col()
+                        .key("sidebar-resize")
                         .w(4.0)
                         .h_full()
+                        .justify_end()
                         .hover(p.line)
                         .on_drag(|s: &mut State, d, _| {
                             if d.phase == rune::Phase::Down {
@@ -341,7 +358,8 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
                             if d.phase == rune::Phase::Up {
                                 s.save_preferences();
                             }
-                        }),
+                        })
+                        .child(footer_row(p)),
                 )
                 .child(main),
         )

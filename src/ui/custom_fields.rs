@@ -76,7 +76,7 @@ pub(super) fn cell_with_key(
         .center_y()
         .radius(4.0)
         .hover(p.tint)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.open_cell(&id, &column_id, &anchor);
             tx.focus(
                 match kind {

@@ -80,13 +80,13 @@ pages. Notebook page dragging also highlights the dragged page and destination.
 
 ## Updates
 
-Settings shows the compiled version and checks the latest published stable
-GitHub release with signed metadata. It does not compare against `main`.
-Local development builds are identified as such.
+Settings shows the compiled version and the result of the last release check.
+Folio checks the latest published stable GitHub release at startup and every
+hour while open. You can run a check manually from this page.
 
-**Update** downloads the Apple Silicon application. **Install and restart** waits
-for writes, creates and rehearses a complete backup, then delegates bundle
-replacement to a separate installer. Encrypted notebooks get encrypted backups.
+**Update Folio** in the sidebar downloads the Apple Silicon application, waits
+for writes, creates and rehearses a complete backup, then installs and restarts
+using a separate installer. Encrypted notebooks get encrypted backups.
 The previous bundle is retained and restored if the new app does not acknowledge
 startup. Notes stay in their data folder; encrypted notebooks restart locked.
 

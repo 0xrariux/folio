@@ -41,8 +41,8 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 | Running executable | `folio --release-info`, also embedded in `Contents/Resources/build-info.json` |
 
 The current source pins Rust **1.100.1**, Rune
-`b33c26be5791fae3de2d89fd50feb55df7edb164`, and Turso **0.8.4** with optional
-FTS disabled. Folio 0.16.2 uses the same storage contract as 0.16.1. Upgrades
+`393239ad3ca3c73b8a6a6b6668470757b31786b2`, and Turso **0.8.4** with optional
+FTS disabled. The development build uses the same storage contract as 0.16.2. Upgrades
 from Turso 0.8.3 builds follow the manual procedure in the [upgrade notes](RUNE_UPDATE.md).
 
 Rune's crate version alone is insufficient: its Git revision and vendor patches
@@ -55,7 +55,8 @@ brand icon. The public key is embedded in the executable; the private key is not
 Rune is a Git dependency fetched by Cargo, including the vendor overrides.
 A Folio checkout or worktree can build independently of other projects and their
 Rune checkouts. Keep every Rune/vendor `rev` aligned with `folio-update.json`;
-packaging rejects missing, mixed, registry or path replacements.
+packaging rejects missing, mixed, registry or path replacements. Rune supplies
+the four AccessKit adapters as internal dependencies from the same Git revision.
 
 ## Weekly intake, with approval
 
@@ -155,9 +156,10 @@ state is included in backup rehearsals and must survive unavailable definitions.
 
 ## Installation transaction and recovery
 
-Folio checks for a release on startup and daily while running; demo mode never
-auto-checks. Settings shows a short status and offers **Update** only when a signed
-newer release is available. **Install and restart** performs these steps:
+Folio checks for a release at startup and every hour while running. If GitHub is
+unreachable, the next scheduled check retries. Demo mode skips update checks.
+When a newer, signed and compatible release is available, **Update Folio** in the
+sidebar downloads and verifies it, then continues with installation and restart:
 
 1. Wait for saves, reject existing save errors and close the current edit.
 2. Save preferences and produce a full notebook backup through the existing

@@ -1,6 +1,18 @@
-use super::{Palette, button, label};
+use super::{Palette, button, label, rgb};
 use crate::state::State;
 use rune::{Color, El, col, el, row};
+
+pub(super) fn action_color(glyph: &rune::Icon, p: Palette) -> Color {
+    let (dark, light) = match glyph.name {
+        "folio-plus" => ([132, 197, 155], [43, 103, 63]),
+        "folio-trash" => ([239, 142, 147], [158, 57, 69]),
+        "folio-lock" | "folio-archive" => ([229, 182, 139], [130, 85, 29]),
+        "folio-copy" | "folio-export" | "folio-arrow-up-right" => ([144, 185, 235], [54, 93, 137]),
+        _ => return p.muted,
+    };
+    let [r, g, b] = if p.dark { dark } else { light };
+    rgb(r, g, b)
+}
 
 pub(super) fn page(value: &str, size: f32, color: Color) -> El {
     if let Some(choice) = folio::icons::choice(value) {
@@ -46,7 +58,11 @@ pub(super) fn action(
 ) -> El {
     button(key, title, p, f)
         .gap(7.0)
-        .child(rune::icon(glyph, 15.0).color(p.muted).a11y_hidden())
+        .child(
+            rune::icon(glyph, 15.0)
+                .color(action_color(glyph, p))
+                .a11y_hidden(),
+        )
         .child(label(title, 12.0, p.muted).min_w(0.0).truncate())
 }
 
@@ -61,7 +77,11 @@ pub(super) fn control(
         .size(30.0, 30.0)
         .px(6.0)
         .help(title)
-        .child(rune::icon(glyph, 16.0).color(p.muted).a11y_hidden())
+        .child(
+            rune::icon(glyph, 16.0)
+                .color(action_color(glyph, p))
+                .a11y_hidden(),
+        )
 }
 
 pub(super) fn option(

@@ -170,6 +170,18 @@ impl Kind {
     pub fn is_list(self) -> bool {
         matches!(self, Self::Bullet | Self::Numbered | Self::Todo) || self.is_toggle()
     }
+
+    pub fn has_editor(self) -> bool {
+        !matches!(
+            self,
+            Self::Divider
+                | Self::PageLink
+                | Self::DatabaseView
+                | Self::Image
+                | Self::Attachment
+                | Self::TableOfContents
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

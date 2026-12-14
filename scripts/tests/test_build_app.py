@@ -18,7 +18,7 @@ class RuneProvenance(unittest.TestCase):
         self.metadata = {'packages': [
             {'name': name, 'source': f'git+{self.repository}?rev={self.pin}#{self.pin}',
              'manifest_path': f'/checkout/rune/crates/{name}/Cargo.toml'}
-            for name in ['rune', 'rune-kit', *sorted(build_app.RUNE_PATCHES)]
+            for name in ['rune', 'rune-kit', *sorted(build_app.RUNE_PATCHES | build_app.RUNE_ACCESSKIT)]
         ]}
 
     def test_packaging_resolves_cargos_exact_checkout_without_a_sibling_repository(self):
@@ -29,13 +29,18 @@ class RuneProvenance(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'winit differs'):
             build_app.rune_checkout(self.metadata, self.manifest, self.pin)
 
-    def test_missing_new_vendor_patches_are_refused_even_if_the_app_can_compile(self):
-        for name in ['naga', 'accesskit_atspi_common', 'accesskit_unix']:
+    def test_missing_vendor_patches_are_refused_even_if_the_app_can_compile(self):
+        for name in sorted(build_app.RUNE_PATCHES):
             with self.subTest(name=name):
                 manifest = copy.deepcopy(self.manifest)
                 del manifest['patch']['crates-io'][name]
                 with self.assertRaisesRegex(ValueError, f'Missing Rune vendor patches: {name}'):
                     build_app.rune_checkout(self.metadata, manifest, self.pin)
+
+    def test_missing_internal_accesskit_adapter_is_refused(self):
+        self.metadata['packages'] = [p for p in self.metadata['packages'] if p['name'] != 'rune-accesskit-macos']
+        with self.assertRaisesRegex(ValueError, 'rune-accesskit-macos did not resolve'):
+            build_app.rune_checkout(self.metadata, self.manifest, self.pin)
 
     def test_registry_path_and_other_resolved_revisions_are_refused(self):
         for source in [None, 'registry+https://example.org/index',

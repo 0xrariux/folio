@@ -1,4 +1,4 @@
-use crate::state::{Panel, State};
+use crate::state::{Panel, Phase, State};
 use folio::{
     updates,
     vault::{Action, Outcome},
@@ -7,8 +7,11 @@ use rune::{Latest, TextEdit, Tx};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
+    time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
+
+const VERSION_CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 #[derive(Clone)]
 pub enum SecurityForm {
     EnableVault,
@@ -71,12 +74,13 @@ pub struct Settings {
     pub checking: bool,
     pub remote: Option<updates::RemoteBuild>,
     pub update_status: String,
+    pub update_error: Option<String>,
     pub update_task: Option<updates::Task>,
     pub ready: Option<updates::Prepared>,
     pub install_when_saved: bool,
     pub update_backup_pending: bool,
     pub update_backup: Option<PathBuf>,
-    pub next_version_check: std::time::Instant,
+    next_version_check: Instant,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -96,15 +100,37 @@ impl Default for Settings {
             checking: false,
             remote: None,
             update_status: String::new(),
+            update_error: None,
             update_task: None,
             ready: None,
             install_when_saved: false,
             update_backup_pending: false,
             update_backup: None,
-            next_version_check: std::time::Instant::now(),
+            next_version_check: Instant::now(),
         }
     }
 }
+
+impl Settings {
+    pub fn available_update(&self) -> Option<&updates::RemoteBuild> {
+        self.remote.as_ref().filter(|remote| remote.ahead)
+    }
+
+    pub fn updating(&self) -> bool {
+        self.update_task.is_some() || self.install_when_saved || self.update_backup_pending
+    }
+
+    fn begin_version_check(&mut self, now: Instant) -> bool {
+        if self.checking || self.updating() {
+            return false;
+        }
+        self.next_version_check = now + VERSION_CHECK_INTERVAL;
+        self.checking = true;
+        self.update_status = "Checking GitHub…".into();
+        true
+    }
+}
+
 impl State {
     pub fn open_settings(&mut self) {
         if let Some(id) = self
@@ -392,46 +418,71 @@ impl State {
             }
         }
     }
-    pub fn check_version(&mut self) {
-        if self.settings.checking || self.settings.update_task.is_some() {
+    pub fn check_version(&mut self, tx: &mut Tx) {
+        if self.demo || !self.settings.begin_version_check(Instant::now()) {
             return;
         }
-        self.settings.next_version_check =
-            std::time::Instant::now() + std::time::Duration::from_secs(24 * 60 * 60);
-        self.settings.checking = true;
-        self.settings.update_status = "Checking GitHub…".into();
-        self.settings
-            .version_check
-            .request((), |_| updates::check().map_err(|e| format!("{e:#}")));
+        tx.wake_after(VERSION_CHECK_INTERVAL);
+        self.settings.version_check.request((), |_| {
+            updates::check().map_err(|error| {
+                if error
+                    .downcast_ref::<reqwest::Error>()
+                    .is_some_and(|e| e.is_connect() || e.is_timeout())
+                {
+                    "Cannot reach GitHub. Folio will check again in an hour.".into()
+                } else {
+                    format!("{error:#}")
+                }
+            })
+        });
     }
-    pub fn prepare_update(&mut self) {
-        if self.demo || self.settings.locked || self.settings.update_task.is_some() {
+    pub fn can_start_update(&self) -> bool {
+        self.can_install_update() && !self.settings.updating() && !self.settings.checking
+    }
+    fn can_install_update(&self) -> bool {
+        !self.demo
+            && matches!(self.phase, Phase::Ready)
+            && !self.settings.locked
+            && !self.settings.busy
+            && !self.workspace.busy
+            && !self.export_busy
+    }
+    pub fn start_update(&mut self, tx: &mut Tx) {
+        if !self.can_start_update() {
             return;
         }
-        let Some(remote) = self.settings.remote.clone() else {
+        let Some(remote) = self.settings.available_update().cloned() else {
             return;
         };
-        if !remote.ahead {
+        self.settings.update_error = None;
+        if self.settings.ready.is_some() {
+            self.install_update(tx);
             return;
         }
         let Some(wake) = self.export_wake.clone() else {
+            self.update_failed("The update service is unavailable.");
             return;
         };
-        self.edit();
-        self.settings.ready = None;
-        self.settings.update_backup = None;
-        self.settings.update_status = "Preparing the update…".into();
+        self.settings.update_status = "Downloading update…".into();
         self.settings.update_task = Some(updates::Task::start(remote, wake));
     }
+
+    pub fn update_failed(&mut self, message: impl Into<String>) {
+        self.settings.install_when_saved = false;
+        self.settings.update_backup = None;
+        self.settings.update_status.clear();
+        self.settings.update_error = Some(message.into());
+    }
+
     pub fn poll_settings(&mut self, tx: &mut Tx) -> bool {
         let mut changed = false;
         if !cfg!(test)
             && !self.demo
             && !self.settings.checking
-            && self.settings.update_task.is_none()
-            && std::time::Instant::now() >= self.settings.next_version_check
+            && !self.settings.updating()
+            && Instant::now() >= self.settings.next_version_check
         {
-            self.check_version();
+            self.check_version(tx);
             changed = true;
         }
         if let Some(result) = self.settings.version_check.take() {
@@ -439,6 +490,11 @@ impl State {
             changed = true;
             match result {
                 Ok(remote) => {
+                    if self.settings.remote.as_ref().is_none_or(|previous| {
+                        previous.revision != remote.revision || previous.version != remote.version
+                    }) {
+                        self.settings.ready = None;
+                    }
                     self.settings.update_status = if remote.revision == updates::REVISION
                         && remote.version == updates::VERSION
                         && env!("FOLIO_BUILD_DIRTY") != "true"
@@ -470,19 +526,18 @@ impl State {
             match event {
                 updates::Event::Stage(message) => self.settings.update_status = message,
                 updates::Event::Failed(message) => {
-                    self.settings.update_status = message;
                     self.settings.update_task = None;
+                    self.update_failed(message);
                 }
                 updates::Event::Ready(prepared) => {
                     self.settings.ready = Some(*prepared);
-                    self.settings.update_status = "Ready to install.".into();
                     self.settings.update_task = None;
+                    self.install_update(tx);
                 }
             }
         }
         if self.settings.install_when_saved && self.pending.values().any(|p| p.error.is_some()) {
-            self.settings.install_when_saved = false;
-            self.settings.update_status = "Resolve save errors before installing.".into();
+            self.update_failed("Resolve save errors before installing.");
             changed = true;
         }
         if self.settings.install_when_saved && self.pending.is_empty() {
@@ -492,27 +547,22 @@ impl State {
         }
         changed
     }
-    pub fn install_update(&mut self, tx: &mut Tx) {
-        if self.export_busy
-            || self.workspace.busy
-            || self.settings.busy
-            || self.settings.locked
-            || self.demo
-        {
-            self.settings.update_status = "Finish the current operations before installing.".into();
+    fn install_update(&mut self, tx: &mut Tx) {
+        if self.settings.ready.is_none() || self.settings.update_backup_pending {
+            return;
+        }
+        if !self.can_install_update() {
+            self.update_failed("Finish the current operations before installing.");
             return;
         }
         self.edit();
         if self.pending.values().any(|p| p.error.is_some()) {
-            self.settings.update_status = "Resolve save errors before installing.".into();
+            self.update_failed("Resolve save errors before installing.");
             return;
         }
         if !self.pending.is_empty() {
             self.settings.install_when_saved = true;
             self.settings.update_status = "Saving notes before installation…".into();
-            return;
-        }
-        if self.settings.ready.is_none() || self.settings.update_backup_pending {
             return;
         }
         if self.settings.update_backup.is_none() {
@@ -533,11 +583,10 @@ impl State {
                     self.workspace_request(crate::workspace_worker::Request::UpdateBackup(path));
                     if !self.workspace.busy {
                         self.settings.update_backup_pending = false;
-                        self.settings.update_status =
-                            "Backup unavailable. Update cancelled.".into();
+                        self.update_failed("Backup unavailable. Update cancelled.");
                     }
                 }
-                Err(error) => self.settings.update_status = format!("Cannot install: {error:#}"),
+                Err(error) => self.update_failed(format!("Cannot install: {error:#}")),
             }
             return;
         }
@@ -552,7 +601,7 @@ impl State {
         match updates::handoff(prepared, &backup) {
             Ok(()) => tx.quit(),
             Err(error) => {
-                self.settings.update_status = format!("Installation failed: {error:#}");
+                self.update_failed(format!("Installation failed: {error:#}"));
                 if let Some(wake) = self.export_wake.clone() {
                     self.worker = Some(crate::worker::Worker::start(
                         folio::storage::database_path(),
@@ -561,5 +610,34 @@ impl State {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    #[test]
+    fn version_checks_start_due_and_repeat_hourly_without_overlapping_an_install() {
+        let mut settings = Settings::default();
+        let start = Instant::now();
+        assert!(settings.next_version_check <= start);
+        assert!(settings.begin_version_check(start));
+        assert_eq!(
+            settings.next_version_check,
+            start + Duration::from_secs(3600)
+        );
+        assert!(!settings.begin_version_check(start));
+
+        settings.checking = false;
+        settings.update_backup_pending = true;
+        let next = settings.next_version_check;
+        assert!(!settings.begin_version_check(next));
+        settings.update_backup_pending = false;
+        assert!(settings.begin_version_check(next));
+        assert_eq!(
+            settings.next_version_check,
+            next + Duration::from_secs(3600)
+        );
     }
 }

@@ -61,7 +61,7 @@ pub(super) fn toolbar(s: &State, p: Palette, width: f32) -> El {
             } else {
                 ButtonVariant::Ghost
             })
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.mark(mark.clone());
                 s.focus_active(tx);
             })
@@ -111,17 +111,27 @@ pub(super) fn toolbar(s: &State, p: Palette, width: f32) -> El {
     ))
 }
 
-fn block(
-    s: &State,
-    b: &EditorBlock,
+struct BlockDetails<'a> {
     index: usize,
     number: u32,
     progress: (usize, usize),
-    after_marker: Option<&str>,
-    p: Palette,
-) -> El {
+    after_marker: Option<&'a str>,
+    selected_text: Option<std::ops::Range<usize>>,
+}
+
+fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> El {
+    let BlockDetails {
+        index,
+        number,
+        progress,
+        after_marker,
+        selected_text,
+    } = details;
     let id = b.data.id.clone();
     let edit_id = id.clone();
+    let press_id = id.clone();
+    let hover_id = id.clone();
+    let blur_id = id.clone();
     let change_id = id.clone();
     let key_id = id.clone();
     let focus_id = id.clone();
@@ -157,7 +167,7 @@ fn block(
                 p.ink
             },
         )
-        .caret(p.accent, p.tint)
+        .caret(p.accent, p.text_selection())
         .placeholder(
             if kind == Kind::Code {
                 "Write some code…"
@@ -168,6 +178,18 @@ fn block(
         )
         .on_link(|s: &mut State, url, tx| s.follow_reference(url, tx))
         .on_edit(move |s: &mut State| s.editor_mut(&edit_id))
+        .on_input_press(move |s: &mut State, press, _| {
+            s.press_block_text(&press_id, press);
+            false
+        })
+        .on_pointer_move_local(move |s: &mut State, point, tx| {
+            s.move_over_block_text(&hover_id, point, tx)
+        })
+        .on_focus_change(move |s: &mut State, focused, _| {
+            if !focused {
+                s.blur_block_text(&blur_id);
+            }
+        })
         .on_input_change(move |s: &mut State, tx| {
             s.block_changed(&change_id);
             if s.active.as_deref() != Some(&change_id) {
@@ -186,6 +208,15 @@ fn block(
             s.editor_mut(&id).insert("\n");
             s.block_changed(&id);
         });
+    if let Some(range) = selected_text {
+        input = input
+            .caret(rune::Color::TRANSPARENT, rune::Color::TRANSPARENT)
+            .text_highlight(
+                rune::TextHighlight::new(range, p.text_selection())
+                    .pad(0.0)
+                    .radius(1.0),
+            );
+    }
     if matches!(
         kind,
         Kind::Heading1
@@ -297,7 +328,7 @@ fn block(
             .center_y()
             .radius(5.0)
             .hover(p.tint)
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 if let Some(id) = &target_id {
                     s.select(id);
                     tx.scroll_to_y("document-scroll", 0.0);
@@ -492,6 +523,10 @@ pub(super) fn view(s: &State, p: Palette) -> El {
     let visible = s.visible_blocks();
     let progress = folio::outline::task_progress(s.blocks.iter().map(|b| &b.data));
     let sections = folio::outline::task_sections(s.blocks.iter().map(|b| &b.data));
+    let mut selected_text: std::collections::BTreeMap<_, _> = s
+        .selected_text_ranges(sections.order(), &visible)
+        .into_iter()
+        .collect();
     let after_marker = if let Some(DropPosition::After(id)) = s.block_drag.target() {
         s.blocks
             .iter()
@@ -504,28 +539,14 @@ pub(super) fn view(s: &State, p: Palette) -> El {
     for (position, index) in sections.order().enumerate() {
         if position == sections.active.len() {
             blocks = blocks.child(end_zone(p)).child(
-                col()
-                    .key("completed-tasks-heading")
-                    .role("heading")
-                    .level(2)
-                    .label(format!("Completed · {}", sections.completed_groups))
+                el().key("completed-tasks-divider")
+                    .role("separator")
+                    .label("Completed tasks")
                     .w_full()
-                    .mt(16.0)
-                    .pt(18.0)
-                    .pb(8.0)
-                    .pl(74.0)
-                    .gap(4.0)
-                    .border_sides([1.0, 0.0, 0.0, 0.0], p.line)
-                    .child(label(
-                        format!("Completed · {}", sections.completed_groups),
-                        14.0,
-                        p.muted,
-                    ))
-                    .child(label(
-                        "Uncheck a task to return it to its list.",
-                        11.0,
-                        p.faint,
-                    )),
+                    .h(1.0)
+                    .mt(12.0)
+                    .mb(8.0)
+                    .fill(p.line),
             );
         }
         let b = &s.blocks[index];
@@ -535,10 +556,13 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         blocks = blocks.child(block(
             s,
             b,
-            index,
-            numbers[index],
-            progress[index],
-            after_marker,
+            BlockDetails {
+                index,
+                number: numbers[index],
+                progress: progress[index],
+                after_marker,
+                selected_text: selected_text.remove(&index),
+            },
             p,
         ));
         if b.data.kind.is_toggle()

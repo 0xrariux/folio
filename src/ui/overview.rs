@@ -46,7 +46,9 @@ fn entry(item: &Item<'_>, task: bool, p: Palette) -> El {
         .radius(5.0)
         .hover(p.tint)
         .center_y()
-        .on_press_tx(move |s: &mut State, tx| s.open_overview_item(&page, Some(&block), tx))
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.open_overview_item(&page, Some(&block), tx)
+        })
         .child(
             rune::icon(
                 if task {
@@ -216,7 +218,9 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 .center_y()
                 .radius(5.0)
                 .hover(p.tint)
-                .on_press_tx(move |s: &mut State, tx| s.open_overview_item(&id, None, tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    s.open_overview_item(&id, None, tx)
+                })
                 .child(super::icons::page_icon(page, 19.0, p.accent, p))
                 .child(
                     col()
@@ -271,7 +275,9 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                     .center_y()
                     .radius(5.0)
                     .hover(p.tint)
-                    .on_press_tx(move |s: &mut State, tx| s.open_overview_item(&id, None, tx))
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                        s.open_overview_item(&id, None, tx)
+                    })
                     .child(super::icons::page_icon(page, 19.0, p.accent, p))
                     .child(
                         col()

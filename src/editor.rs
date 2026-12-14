@@ -62,13 +62,7 @@ impl State {
             tx.focus(
                 match kind {
                     Some(Kind::PageLink) => format!("page-link-{id}"),
-                    Some(
-                        Kind::Divider
-                        | Kind::DatabaseView
-                        | Kind::Image
-                        | Kind::Attachment
-                        | Kind::TableOfContents,
-                    ) => format!("handle-{id}"),
+                    Some(kind) if !kind.has_editor() => format!("handle-{id}"),
                     _ => input_key(id),
                 },
                 false,
@@ -109,6 +103,7 @@ impl State {
         let Some(id) = self.selected.clone() else {
             return;
         };
+        self.selection.clear_text();
         if record {
             self.normalize_blocks();
         }
@@ -485,7 +480,7 @@ impl State {
     }
 
     pub fn block_key(&mut self, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if self.handle_selection_key(event, tx) {
+        if self.handle_text_selection_key(event, tx) || self.handle_selection_key(event, tx) {
             return true;
         }
         if matches!(&self.panel, Panel::Slash { id: menu_id, .. } if menu_id != id) {

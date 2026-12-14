@@ -21,6 +21,41 @@ fn sidebar_action(
         .child(label(title, 12.0, p.muted).min_w(0.0).truncate())
 }
 
+fn update_button(s: &State, p: Palette) -> Option<El> {
+    let remote = s.settings.available_update()?;
+    let updating = s.settings.updating();
+    let title = if updating {
+        "Updating Folio…"
+    } else if s.settings.update_error.is_some() {
+        "Retry update"
+    } else {
+        "Update Folio"
+    };
+    let help = if updating {
+        s.settings.update_status.clone()
+    } else {
+        s.settings
+            .update_error
+            .clone()
+            .unwrap_or_else(|| format!("Install Folio v{} and restart", remote.version))
+    };
+    let ink = if updating { p.ink } else { p.bg };
+    Some(
+        super::button("sidebar-update", title, p, |s, tx| s.start_update(tx))
+            .w_full()
+            .h(36.0)
+            .gap(8.0)
+            .justify_start()
+            .fill(if updating { p.tint } else { p.accent })
+            .hover(p.accent.alpha(0.9))
+            .press(p.accent.alpha(0.8))
+            .help(help)
+            .disabled(!s.can_start_update())
+            .child(rune::icon(&g::ARROW_DOWN, 16.0).color(ink).a11y_hidden())
+            .child(label(title, 12.0, ink).min_w(0.0).truncate()),
+    )
+}
+
 pub(super) fn more_menu(s: &State, p: Palette) -> El {
     use super::panels::icon_item;
     super::panels::surface(
@@ -126,7 +161,7 @@ fn nav(shortcut: SidebarShortcut, s: &State, p: Palette) -> El {
             rune::Cursor::Grab
         })
         .on_drag(move |s: &mut State, drag, tx| s.drag_entity(&source, Kind::Shortcut, drag, tx))
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if s.entity_click(&click_id) {
                 return;
             }
@@ -411,7 +446,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                         .on_drag(move |s: &mut State, d, tx| {
                             s.drag_entity(&drag_id, crate::entity_drag::Kind::Page, d, tx)
                         })
-                        .on_press_tx(move |s: &mut State, tx| {
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                             if s.entity_click(&id) {
                                 return;
                             }
@@ -598,7 +633,9 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         .child(
             col()
                 .padding(16.0)
+                .pb(6.0)
                 .gap(6.0)
+                .children(update_button(s, p))
                 .child(
                     sidebar_action("library", "Library", &glyph::LIBRARY, p, |s, _| {
                         s.open_library()
@@ -616,11 +653,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 )
                 .child(sidebar_action(
                     "settings",
-                    if s.settings.remote.as_ref().is_some_and(|r| r.ahead) {
-                        "Settings · Update available"
-                    } else {
-                        "Settings"
-                    },
+                    "Settings",
                     &g::SETTINGS,
                     p,
                     |s, _| s.open_settings(),
@@ -648,19 +681,22 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                             .color(p.faint)
                             .a11y_hidden(),
                     ),
-                )
-                .child(el().h(1.0).fill(p.line))
+                ),
+        )
+        .child(
+            super::footer_row(p)
+                .key("sidebar-footer")
+                .px(16.0)
+                .gap(5.0)
                 .child(
-                    row()
-                        .gap(5.0)
-                        .py(10.0)
-                        .center_y()
-                        .child(
-                            rune::icon(&g::STATUS_DOT, 12.0)
-                                .color(p.faint)
-                                .a11y_hidden(),
-                        )
-                        .child(label("Your notebook, on this device", 10.0, p.faint)),
+                    rune::icon(&g::STATUS_DOT, 12.0)
+                        .color(p.faint)
+                        .a11y_hidden(),
+                )
+                .child(
+                    label("Your notebook, on this device", 10.0, p.faint)
+                        .min_w(0.0)
+                        .truncate(),
                 ),
         )
 }

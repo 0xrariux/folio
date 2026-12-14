@@ -119,13 +119,12 @@ task is complete, including tasks inside collapsed groups. Reopening a child or
 adding a new subtask reopens the parent. Clicking a parent's checkbox checks or
 unchecks its whole subtree in one undo step; unrelated tasks remain unchanged.
 
-Fully completed tasks move into **Completed** below the note, with a count of
-completed entities. A nested group moves only when all its leaf tasks are done;
-checked children stay with an unfinished parent. Folded descendants and any
-supporting content stay with their group. Uncheck a task to return the group to
-its original place, or use Undo. Adding an unfinished subtask reopens the group.
-**Add a task** stays above Completed. This grouping is a view of the saved note:
-the original order, identities, indentation, backups and exports are preserved.
+Fully completed tasks move below a divider at the end of the note. A nested group
+moves when all its leaf tasks are done. Checked children stay with an unfinished
+parent. Folded descendants and supporting content stay with their group. Uncheck
+a task to return the group to its original place, or use Undo. Adding an
+unfinished subtask reopens the group. **Add a task** stays above the divider.
+Backups and exports preserve the original order, identities and indentation.
 
 At the beginning of an empty text block, type a prefix followed by a space:
 
@@ -145,6 +144,10 @@ Pasting multiple lines creates separate blocks in one undo step. HTML lists keep
 styles and indentation; plain lists recognize prefixes and four spaces or a tab
 per level. Pasting into code keeps its line breaks in one block. Hidden content
 remains searchable and is exported; toggles become HTML `<details>` in Markdown.
+
+Drag over the text to select part of a block or a passage across several blocks.
+Command-C copies the selected passage with inline formatting. Use Command-V
+to paste it.
 
 Command-click grips to select blocks, or Shift-click for a range. Selection
 commands copy, paste, duplicate, transform, move or delete subtrees in one undo

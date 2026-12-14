@@ -29,6 +29,25 @@ fn resize(rt: &mut Runtime<State>, size: (f32, f32)) {
 }
 
 #[test]
+fn sidebar_and_content_footers_align_after_resizing() {
+    let mut rt = app(false);
+    for (size, sidebar_width) in [((1920., 1080.), 280), ((920., 620.), 180)] {
+        rt.state.workspace.preferences.sidebar_width = sidebar_width;
+        resize(&mut rt, size);
+
+        let sidebar = rect(&rt, "sidebar-footer");
+        let content = rect(&rt, "content-footer");
+        assert_eq!(sidebar[1], content[1]);
+        assert_eq!(sidebar[3], content[3]);
+        assert_eq!(sidebar[1] + sidebar[3], size.1);
+        for key in ["save-status", "theme"] {
+            let control = rect(&rt, key);
+            assert_eq!(control[1] + control[3] / 2., content[1] + content[3] / 2.);
+        }
+    }
+}
+
+#[test]
 fn library_fills_the_content_pane_and_reflows_when_the_window_resizes() {
     let mut rt = app(false);
     let pane = rect(&rt, "main");

@@ -216,8 +216,7 @@ impl State {
             && matches!(&result, Err(_) | Ok(Response::Failure { .. }))
         {
             self.settings.update_backup_pending = false;
-            self.settings.install_when_saved = false;
-            self.settings.update_status = "Backup failed. Update cancelled.".into();
+            self.update_failed("Backup failed. Update cancelled.");
         }
         match result {
             Ok(Response::Library(Ok(reply))) => self.accept_library(reply),

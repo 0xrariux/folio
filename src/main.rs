@@ -41,7 +41,7 @@ fn setup(state: &mut State, wake: rune::Waker) {
     state.export_wake = Some(wake.clone());
     state.settings.version_check.set_waker(wake.clone());
     if let Ok(message) = std::env::var("FOLIO_UPDATE_ERROR") {
-        state.settings.update_status = message;
+        state.update_failed(message);
         state.settings.page = settings::SettingsPage::Updates;
         state.panel = state::Panel::Settings;
     }

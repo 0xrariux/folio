@@ -631,3 +631,54 @@ fn a_backup_failure_cannot_be_reversed_by_a_late_success_event() {
     assert!(!s.settings.install_when_saved);
     assert!(s.settings.update_backup.is_none());
 }
+
+#[test]
+fn the_sidebar_offers_one_click_update_only_for_a_newer_release() {
+    use folio::updates::{Manifest, RemoteBuild, SignedRelease, config};
+    let mut state = State::demo();
+    state.demo = false;
+    state.workspace.preferences.sidebar_width = 180;
+    let mut rt = Runtime::new(state, crate::ui::view, (920., 620.), Env::new(false, 1.));
+    rt.frame(0.);
+    assert!(rt.find("sidebar-update").is_none());
+
+    let cfg = config();
+    rt.update(|s, _| {
+        s.settings.remote = Some(RemoteBuild {
+            version: "99.0.0".into(),
+            revision: "a".repeat(40),
+            ahead: false,
+            release: SignedRelease {
+                manifest: Manifest {
+                    schema: cfg.schema,
+                    version: "99.0.0".into(),
+                    revision: "a".repeat(40),
+                    target: cfg.target,
+                    bundle_id: cfg.bundle_id,
+                    minimum_macos: cfg.minimum_macos,
+                    storage_contract: cfg.storage_contract,
+                    archive: "Folio-99.0.0-macos-arm64.zip".into(),
+                    size: 10,
+                    sha256: "b".repeat(64),
+                },
+                bytes: Vec::new(),
+                signature: String::new(),
+            },
+        });
+    });
+    rt.frame(0.);
+    assert!(rt.find("sidebar-update").is_none());
+
+    rt.update(|s, _| {
+        s.settings.remote.as_mut().unwrap().ahead = true;
+        s.export_wake = Some(Arc::new(|| {}));
+    });
+    rt.frame(0.);
+    // Neither the raw test executable nor this unsigned fixture can reach the download stage.
+    tap(&mut rt, "sidebar-update");
+    assert!(matches!(rt.state.panel, crate::state::Panel::Closed));
+    assert!(rt.state.settings.updating());
+    wait(&mut rt, |s| s.settings.update_error.is_some());
+    assert!(!rt.state.settings.updating());
+    assert!(rt.find("sidebar-update").is_some());
+}

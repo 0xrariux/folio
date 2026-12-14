@@ -111,7 +111,7 @@ pub(super) fn title_button(page: &Page, p: Palette) -> El {
         .center_y()
         .radius(4.0)
         .hover(p.tint)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if s.entity_click(&id) {
                 return;
             }

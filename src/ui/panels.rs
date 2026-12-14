@@ -62,7 +62,7 @@ fn slash(s: &State, p: Palette) -> El {
                 .radius(5.0)
                 .fill(if index == *selected { p.tint } else { p.bg })
                 .hover(p.ink.alpha(0.045))
-                .on_press_tx(move |s: &mut State, tx| s.choose_kind(kind, tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_kind(kind, tx))
                 .child(
                     el().size(31.0, 31.0)
                         .radius(5.0)
@@ -304,7 +304,7 @@ fn templates(p: Palette) -> El {
                 .gap(5.0)
                 .radius(6.0)
                 .hover(p.tint)
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     s.create_from_template(template);
                     tx.scroll_to_y("document-scroll", 0.0);
                 })

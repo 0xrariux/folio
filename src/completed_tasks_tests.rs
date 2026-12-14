@@ -73,12 +73,17 @@ fn completed_entities_render_below_the_note_and_return_to_their_original_place()
             "block-open",
             "block-footer",
             "block-end-zone",
-            "completed-tasks-heading",
+            "completed-tasks-divider",
             "block-done-a",
             "block-done-b",
         ],
     );
     assert_eq!(rt.state.current().unwrap().blocks, original);
+    assert!(rt.elements().iter().all(|element| {
+        !element.text.as_deref().is_some_and(|text| {
+            text.starts_with("Completed ·") || text.starts_with("Uncheck a task")
+        })
+    }));
     tap(&mut rt, "check-done-a");
     assert_order(
         &rt,
@@ -90,7 +95,7 @@ fn completed_entities_render_below_the_note_and_return_to_their_original_place()
         ],
     );
     tap(&mut rt, "check-done-b");
-    assert!(rt.find("completed-tasks-heading").is_none());
+    assert!(rt.find("completed-tasks-divider").is_none());
     assert_order(&rt, &["block-open", "block-done-b", "block-footer"]);
     assert_eq!(rt.state.blocks.len(), original.len());
 }
@@ -105,13 +110,13 @@ fn nested_tasks_stay_with_their_parent_until_the_whole_entity_is_complete() {
         task("last", false, 1),
         task("other", false, 0),
     ]);
-    assert!(rt.find("completed-tasks-heading").is_none());
+    assert!(rt.find("completed-tasks-divider").is_none());
     tap(&mut rt, "check-last");
     assert_order(
         &rt,
         &[
             "block-other",
-            "completed-tasks-heading",
+            "completed-tasks-divider",
             "block-parent",
             "block-first",
             "block-last",
@@ -120,7 +125,7 @@ fn nested_tasks_stay_with_their_parent_until_the_whole_entity_is_complete() {
     assert!(rt.state.blocks[0].data.checked);
     assert!(rt.state.blocks[0].data.html.contains("<strong>"));
     tap(&mut rt, "check-first");
-    assert!(rt.find("completed-tasks-heading").is_none());
+    assert!(rt.find("completed-tasks-divider").is_none());
     assert_order(
         &rt,
         &["block-parent", "block-first", "block-last", "block-other"],
@@ -139,7 +144,7 @@ fn folded_groups_keep_their_children_and_completion_survives_undo_redo_and_navig
     tap(&mut rt, "check-parent");
     assert_order(
         &rt,
-        &["block-note", "completed-tasks-heading", "block-parent"],
+        &["block-note", "completed-tasks-divider", "block-parent"],
     );
     assert!(rt.find("block-child").is_none());
     assert_eq!(rt.state.undo.len(), 1);
@@ -147,7 +152,7 @@ fn folded_groups_keep_their_children_and_completion_survives_undo_redo_and_navig
     rt.update(|s, tx| s.undo_document(false, tx));
     rt.frame(0.);
     assert_eq!(rt.state.current().unwrap().blocks, original);
-    assert!(rt.find("completed-tasks-heading").is_none());
+    assert!(rt.find("completed-tasks-divider").is_none());
     rt.update(|s, tx| s.undo_document(true, tx));
     rt.frame(0.);
     assert_eq!(rt.state.current().unwrap().blocks, completed);
@@ -157,10 +162,10 @@ fn folded_groups_keep_their_children_and_completion_survives_undo_redo_and_navig
     });
     rt.frame(0.);
     assert_eq!(rt.state.current().unwrap().blocks, completed);
-    assert!(rt.find("completed-tasks-heading").is_some());
+    assert!(rt.find("completed-tasks-divider").is_some());
     tap(&mut rt, "toggle-parent");
     tap(&mut rt, "check-child");
-    assert!(rt.find("completed-tasks-heading").is_none());
+    assert!(rt.find("completed-tasks-divider").is_none());
     assert!(!rt.state.blocks[0].data.checked);
     assert!(!rt.state.blocks[1].data.checked);
 }
@@ -232,7 +237,7 @@ fn backspace_merges_adjacent_active_paragraphs_without_swallowing_completed_task
     assert_eq!(rt.state.blocks[0].edit.text, "firstlast");
     assert_eq!(rt.state.blocks[1].data.id, "done");
     assert!(rt.state.blocks[1].data.checked);
-    assert!(rt.find("completed-tasks-heading").is_some());
+    assert!(rt.find("completed-tasks-divider").is_some());
     rt.update(|s, tx| s.undo_document(false, tx));
     rt.frame(0.);
     assert_eq!(rt.state.blocks.len(), 3);
@@ -248,14 +253,14 @@ fn adding_a_subtask_reopens_a_completed_group_and_new_tasks_stay_above_completed
         &rt,
         &[
             &format!("block-{new}"),
-            "completed-tasks-heading",
+            "completed-tasks-divider",
             "block-parent",
         ],
     );
     assert!(!rt.state.blocks.last().unwrap().data.checked);
     rt.update(|s, tx| s.add_child("parent", tx));
     rt.frame(0.);
-    assert!(rt.find("completed-tasks-heading").is_none());
+    assert!(rt.find("completed-tasks-divider").is_none());
     assert!(!rt.state.blocks[0].data.checked);
     assert_eq!(rt.state.blocks[2].data.indent, 1);
     assert!(!rt.state.blocks[2].data.checked);
@@ -275,7 +280,7 @@ fn moving_and_indenting_active_tasks_skip_completed_neighbours() {
         &[
             "block-b",
             "block-a",
-            "completed-tasks-heading",
+            "completed-tasks-divider",
             "block-done",
         ],
     );
@@ -299,7 +304,7 @@ fn moving_and_indenting_active_tasks_skip_completed_neighbours() {
         &[
             "block-a",
             "block-b",
-            "completed-tasks-heading",
+            "completed-tasks-divider",
             "block-done",
         ],
     );
@@ -333,7 +338,7 @@ fn dragging_to_the_active_list_end_keeps_completed_entities_separate() {
         &[
             "block-b",
             "block-a",
-            "completed-tasks-heading",
+            "completed-tasks-divider",
             "block-done",
         ],
     );

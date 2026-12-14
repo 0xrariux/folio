@@ -1,3 +1,40 @@
+# Dependency upgrade — December 13, 2026
+
+Folio's development build pins Rune and Rune Kit to
+**`393239ad3ca3c73b8a6a6b6668470757b31786b2`**, 1,864 commits ahead of
+`b33c26be`. The review uses Rune's unreleased changelog fragments and manifests.
+[Exact revision comparison](https://github.com/anomalyco/rune/compare/b33c26be5791fae3de2d89fd50feb55df7edb164...393239ad3ca3c73b8a6a6b6668470757b31786b2) ·
+[Changelog fragments](https://github.com/anomalyco/rune/tree/393239ad3ca3c73b8a6a6b6668470757b31786b2/changelog/unreleased).
+
+| Change | Folio adaptation |
+|---|---|
+| `El` and Rune Kit replace `on_press_tx` with a unified `on_press` | Migrate the note, sidebar, menu and database handlers with explicit transaction types. |
+| Rune accepts `IntoMemoKey` and `IntoTextStr` for keys and text | Convert the existing generic inputs at Rune's API boundary so element keys and labels keep their values. |
+| Rune integrates all four AccessKit adapters as internal dependencies | Keep the five remaining vendor patches and check the renamed AccessKit packages against the same Git pin when packaging. |
+| Rune adjusts clipboard event ordering, maps IME hit offsets to model offsets and changes macOS rendering | Exercise selection and rich paste, drag-and-drop, virtual tables and demo renders on the new runtime. |
+
+The lockfile updates Chrono to 0.4.46, Getrandom to 0.4.4, Serde to 1.0.230,
+Serde JSON to 1.0.157 and Tokio to 1.54.2. It also refreshes compatible transitive
+versions, including Rustls and AWS-LC. Getrandom uses `CCRandomGenerateBytes`
+on macOS through the existing `getrandom::fill` API. Rust 1.100.1 and Turso
+0.8.4 remain the current stable versions. The storage contract is
+`turso-0.8.4-schema4-notebook7-vault1`.
+
+Validation on Apple Silicon macOS:
+
+- Formatting, `cargo check --locked --all-targets` and Clippy with warnings denied passed.
+- All-target tests passed **201** cases, including rich clipboard selection, with
+  two historical helper tests intentionally ignored. The **11** Python tests
+  passed. Cargo resolves **32** packages at the Rune revision, including the five
+  vendor patches and four AccessKit adapters.
+- Metal captures showed the selected passage across three note blocks, the
+  table, narrow Settings and Library, using synthetic data.
+- The development bundle passed **26** storage and module tests in the release
+  profile. Its signature, Rune revision, macOS 13 deployment target and storage
+  contract were verified.
+
+---
+
 # Dependency upgrade — December 6, 2026
 
 Folio 0.16.2 pins Rune and Rune Kit to **`b33c26be5791fae3de2d89fd50feb55df7edb164`**,

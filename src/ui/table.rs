@@ -18,7 +18,7 @@ pub(super) fn column_heading(title: &str, p: Palette) -> El {
 
 pub(super) fn header_row(key: impl Into<String>, height: f32, p: Palette) -> El {
     row()
-        .key(key)
+        .key(key.into())
         .role("row")
         .w_full()
         .sticky_top(0.0)
@@ -43,7 +43,7 @@ pub(super) fn frame(
     p: Palette,
 ) -> El {
     col()
-        .key(key)
+        .key(key.into())
         .w_full()
         .h((content_height + 2.0).min(max_height))
         .min_h(0.0)
@@ -54,7 +54,7 @@ pub(super) fn frame(
         .border_layout()
         .child(
             col()
-                .key(scroll_key)
+                .key(scroll_key.into())
                 .role("table")
                 .label(title)
                 .w_full()

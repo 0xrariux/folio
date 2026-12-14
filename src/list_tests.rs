@@ -235,6 +235,101 @@ fn numbered_lists_continue_across_children_restart_and_reset_at_new_parents() {
 }
 
 #[test]
+fn mouse_drag_copies_only_selected_text_with_formatting() {
+    let mut source = block("source", Kind::Text, 0, "");
+    source.html = "<p><strong>Bonjour</strong> à tous</p>".into();
+    let mut rt = app(vec![source, block("destination", Kind::Text, 0, "")]);
+    rt.update(|s, _| {
+        s.select_block(
+            "destination",
+            Mods {
+                cmd: true,
+                ..Default::default()
+            },
+        );
+    });
+    rt.frame(0.0);
+    let ([x, y, _, h], _) = rt.presented(&input_key("source")).unwrap();
+    let y = y + h / 2.0;
+    rt.pointer_down(x + 1.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x + 43.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x + 43.0, y);
+    rt.frame(1.0 / 60.0);
+    let chosen = rt.state.blocks[0].edit.selected().to_owned();
+    assert!(
+        rt.state.selection.ids.is_empty(),
+        "the text drag replaces block selection"
+    );
+    assert!(!chosen.is_empty(), "mouse drag should select text");
+    assert!(
+        "Bonjour".starts_with(&chosen),
+        "unexpected selection: {chosen}"
+    );
+    key(&mut rt, Key::Command('c'), false, true);
+    let copied = rt.copy_request.take().expect("copy request");
+    assert_eq!(copied.content().text(), chosen);
+    assert!(copied.content().html().unwrap().contains("<strong>"));
+    tap(&mut rt, &input_key("destination"));
+    rt.paste_content(copied.content().clone());
+    rt.frame(0.0);
+    assert_eq!(rt.state.blocks[1].edit.text, chosen);
+    assert!(rt.state.blocks[1].data.html.contains("<strong>"));
+}
+
+#[test]
+fn mouse_drag_copies_text_across_blocks_in_document_order() {
+    let mut first = block("first", Kind::Toggle, 0, "");
+    first.html = "<p>Avant <strong>début</strong></p>".into();
+    first.collapsed = true;
+    let mut last = block("last", Kind::Text, 0, "");
+    last.html = "<p><em>fin</em> après</p>".into();
+    let mut rt = app(vec![first, block("hidden", Kind::Text, 1, "masqué"), last]);
+    let ([x, y, _, h], _) = rt.presented(&input_key("first")).unwrap();
+    let first = (x + 42., y + h / 2.);
+    let ([x, y, _, h], _) = rt.presented(&input_key("last")).unwrap();
+    let last = (x + 21., y + h / 2.);
+    let start = rt
+        .text_offset_at(&input_key("first"), first.0, first.1)
+        .unwrap();
+    let end = rt
+        .text_offset_at(&input_key("last"), last.0, last.1)
+        .unwrap();
+    let expected = format!(
+        "{}\n{}",
+        &rt.state.blocks[0].edit.text[start..],
+        &rt.state.blocks[2].edit.text[..end]
+    );
+    assert!(expected.contains("début\nfin"), "{expected:?}");
+    for (from, to) in [(first, last), (last, first)] {
+        rt.pointer_down(from.0, from.1);
+        rt.frame(1. / 60.);
+        rt.pointer_move(to.0, to.1);
+        rt.frame(1. / 60.);
+        rt.pointer_up(to.0, to.1);
+        rt.frame(1. / 60.);
+        key(&mut rt, Key::Command('c'), false, true);
+        let copied = rt.copy_request.take().expect("copy request");
+        assert_eq!(copied.content().text(), expected);
+        let html = copied.content().html().unwrap();
+        assert!(html.contains("<strong>début</strong>"), "{html}");
+        assert!(html.contains("<em>fin</em>"), "{html}");
+        assert!(!html.contains("masqué"));
+        assert!(rt.state.undo.is_empty());
+    }
+    key(&mut rt, Key::Escape, false, false);
+    assert!(
+        rt.state
+            .selected_text_ranges(
+                rt.state.block_order().into_iter(),
+                &rt.state.visible_blocks()
+            )
+            .is_empty()
+    );
+}
+
+#[test]
 fn rich_paste_keeps_headings_and_a_trailing_rule_as_blocks_without_hiding_text() {
     let mut rt = app(vec![block("root", Kind::Text, 0, "suite")]);
     tap(&mut rt, &input_key("root"));

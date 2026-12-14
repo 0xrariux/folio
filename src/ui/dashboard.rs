@@ -41,7 +41,11 @@ fn metric(
         .border(1.0, if selected { p.accent } else { p.line })
         .fill(if selected { p.tint } else { p.bg })
         .child(label(title, 11.0, p.muted))
-        .child(text(value).font(TextStyle::new(29.0, 600.0)).color(p.ink))
+        .child(
+            text(value.into())
+                .font(TextStyle::new(29.0, 600.0))
+                .color(p.ink),
+        )
         .child(label(detail, 10.0, p.faint));
     if let Some(metric) = metric {
         card = card

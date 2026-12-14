@@ -186,7 +186,7 @@ pub(super) fn view(s: &State, p: Palette, width: f32) -> El {
                         .w_full()
                         .single_line()
                         .color(p.ink)
-                        .caret(p.accent, p.tint)
+                        .caret(p.accent, p.text_selection())
                         .placeholder("Untitled", p.faint)
                         .on_edit(|s: &mut State| &mut s.title)
                         .on_input_change(|s: &mut State, _| s.edit())

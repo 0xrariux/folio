@@ -114,11 +114,10 @@ Keep an independent backup; see [storage and recovery](docs/DATA_SAFETY.md).
 
 ## Keep the app up to date
 
-Once signed releases are published, updates happen inside Folio:
-
-1. Open **Settings → Check for updates**.
-2. Select **Update** when a newer compatible release is available.
-3. Select **Install and restart** to back up your notebook and install it.
+Folio checks GitHub at startup and every hour while the app is open. When a
+newer signed, compatible release is available, choose **Update Folio** in the
+sidebar to download it, install it and restart. You can also check manually in
+**Settings → Updates**.
 
 Folio verifies the signed release and download, creates a verified notebook
 backup, and replaces the application bundle. Your data stays in its own folder.

@@ -14,9 +14,10 @@ import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNE_PATCHES = {
-    "accesskit_atspi_common", "accesskit_macos", "accesskit_unix", "accesskit_windows", "naga",
-    "parley_engine", "sctk-adwaita", "wgpu-hal", "winit",
+RUNE_PATCHES = {"naga", "parley_engine", "sctk-adwaita", "wgpu-hal", "winit"}
+RUNE_ACCESSKIT = {
+    "rune-accesskit-atspi-common", "rune-accesskit-macos", "rune-accesskit-unix",
+    "rune-accesskit-windows",
 }
 
 
@@ -42,6 +43,7 @@ def rune_checkout(metadata, manifest, pin):
     for name, spec in specs.items():
         if not isinstance(spec, dict) or spec.get("git") != repository or spec.get("rev") != pin:
             raise ValueError(f"{name} differs from the reviewed Rune pin")
+    for name in sorted(specs.keys() | RUNE_ACCESSKIT):
         packages = [package for package in metadata["packages"] if package["name"] == name]
         if len(packages) != 1 or packages[0].get("source") != expected:
             raise ValueError(f"{name} did not resolve from the reviewed Rune source")

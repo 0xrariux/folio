@@ -209,21 +209,26 @@ fn updates(s: &State, p: Palette) -> El {
     if !s.settings.update_status.is_empty() {
         versions = versions.child(paragraph(&s.settings.update_status, p));
     }
+    if let Some(error) = &s.settings.update_error {
+        versions = versions.child(paragraph(error, p));
+    }
     let mut controls = row().gap(8.).flex_wrap().child(
-        action("check-version", "Check for updates", p, |s, _| {
-            s.check_version()
+        action("check-version", "Check for updates", p, |s, tx| {
+            s.check_version(tx)
         })
         .h(34.)
         .fill(p.tint)
-        .disabled(s.settings.checking || s.settings.update_task.is_some()),
+        .disabled(s.demo || s.settings.checking || s.settings.updating()),
     );
-    if s.settings.remote.as_ref().is_some_and(|r| r.ahead) && s.settings.ready.is_none() {
+    if s.settings.available_update().is_some() {
         controls = controls.child(
-            action("prepare-update", "Update", p, |s, _| s.prepare_update())
-                .h(34.)
-                .help("Download a signed release. Your notebook is backed up before installation.")
-                .fill(p.tint)
-                .disabled(s.demo || s.settings.locked || s.settings.update_task.is_some()),
+            action("install-update", "Update and restart", p, |s, tx| {
+                s.start_update(tx)
+            })
+            .h(34.)
+            .help("Folio backs up your notebook, installs the signed update and restarts.")
+            .fill(p.tint)
+            .disabled(!s.can_start_update()),
         );
     }
     if let Some(remote) = &s.settings.remote {
@@ -241,17 +246,7 @@ fn updates(s: &State, p: Palette) -> El {
             .h(34.),
         );
     }
-    versions = versions.child(controls);
-    if s.settings.ready.is_some() {
-        versions = versions.child(
-            action("install-update", "Install and restart", p, |s, tx| {
-                s.install_update(tx)
-            })
-            .h(34.)
-            .fill(p.tint),
-        );
-    }
-    versions
+    versions.child(controls)
 }
 
 fn notebook(s: &State, p: Palette) -> El {

@@ -164,7 +164,9 @@ pub(super) fn palette(s: &State, form: &Form, p: Palette) -> El {
                 .radius(5.0)
                 .fill(if index == form.selected { p.tint } else { p.bg })
                 .hover(p.tint)
-                .on_press_tx(move |s: &mut State, tx| s.palette_choose(action.clone(), tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    s.palette_choose(action.clone(), tx)
+                })
                 .child(
                     col()
                         .grow(1.0)
