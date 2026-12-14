@@ -68,6 +68,30 @@ pub struct RemoteBuild {
     pub ahead: bool,
     pub release: SignedRelease,
 }
+
+#[derive(Deserialize)]
+struct ReleaseAsset {
+    name: String,
+    state: String,
+    size: u64,
+}
+
+fn verify_published_archive(assets: &[ReleaseAsset], manifest: &Manifest) -> Result<()> {
+    let asset = assets
+        .iter()
+        .find(|asset| asset.name == manifest.archive)
+        .context("The release archive is missing from GitHub")?;
+    ensure!(
+        asset.state == "uploaded",
+        "The release archive is still uploading"
+    );
+    ensure!(
+        asset.size == manifest.size,
+        "The published archive size does not match the signed release"
+    );
+    Ok(())
+}
+
 pub fn valid_revision(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -158,6 +182,7 @@ pub fn check() -> Result<RemoteBuild> {
         tag_name: String,
         draft: bool,
         prerelease: bool,
+        assets: Vec<ReleaseAsset>,
     }
     let response = client
         .get(format!(
@@ -197,6 +222,7 @@ pub fn check() -> Result<RemoteBuild> {
         release.manifest.version == version,
         "Release tag and manifest disagree"
     );
+    verify_published_archive(&published.assets, &release.manifest)?;
     let ahead = parsed > semver::Version::parse(VERSION)?;
     Ok(RemoteBuild {
         revision: release.manifest.revision.clone(),
@@ -404,5 +430,28 @@ mod tests {
         assert!(verify_archive(&p, &m).is_err());
         fs::write(&p, b"abcd").unwrap();
         assert!(verify_archive(&p, &m).is_err());
+    }
+
+    #[test]
+    fn a_published_update_requires_its_uploaded_archive_with_the_signed_size() {
+        let (_, manifest, _) = fixture();
+        let mut assets = [ReleaseAsset {
+            name: "unrelated.zip".into(),
+            state: "uploaded".into(),
+            size: manifest.size,
+        }];
+        assert!(verify_published_archive(&[], &manifest).is_err());
+        assert!(verify_published_archive(&assets, &manifest).is_err());
+
+        assets[0].name.clone_from(&manifest.archive);
+        assets[0].state = "starter".into();
+        assert!(verify_published_archive(&assets, &manifest).is_err());
+
+        assets[0].state = "uploaded".into();
+        assets[0].size = manifest.size - 1;
+        assert!(verify_published_archive(&assets, &manifest).is_err());
+
+        assets[0].size = manifest.size;
+        assert!(verify_published_archive(&assets, &manifest).is_ok());
     }
 }

@@ -42,7 +42,7 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 The current source pins Rust **1.100.1**, Rune
 `393239ad3ca3c73b8a6a6b6668470757b31786b2`, and Turso **0.8.4** with optional
-FTS disabled. The development build uses the same storage contract as 0.16.2. Upgrades
+FTS disabled. Folio 0.17.0 uses the same storage contract as 0.16.2. Upgrades
 from Turso 0.8.3 builds follow the manual procedure in the [upgrade notes](RUNE_UPDATE.md).
 
 Rune's crate version alone is insufficient: its Git revision and vendor patches
@@ -158,8 +158,9 @@ state is included in backup rehearsals and must survive unavailable definitions.
 
 Folio checks for a release at startup and every hour while running. If GitHub is
 unreachable, the next scheduled check retries. Demo mode skips update checks.
-When a newer, signed and compatible release is available, **Update Folio** in the
-sidebar downloads and verifies it, then continues with installation and restart:
+When a newer signed release is compatible and GitHub lists its ZIP as uploaded
+with the signed size, **Update Folio** appears in the sidebar. It downloads and
+verifies the archive, then continues with installation and restart:
 
 1. Wait for saves, reject existing save errors and close the current edit.
 2. Save preferences and produce a full notebook backup through the existing

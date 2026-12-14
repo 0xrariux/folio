@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.17.0
+
+- Select and copy rich text across multiple blocks in a note. Keep the text
+  selection visible and preserve inline formatting when copying.
+- Separate completed tasks with a divider, align the sidebar and notebook
+  footers, and color icons for creation, deletion, transfer and archive actions.
+- Check GitHub for updates at startup and every hour while Folio is open. The
+  sidebar offers a one-click update for a newer signed release with an uploaded
+  archive of the expected size. Folio verifies a backup before installation and
+  restarts the app when the update is ready.
+- Update Rune and Rune Kit to `393239ad`. Adapt action handlers and AccessKit
+  packaging, and refresh Chrono, Getrandom, Serde, Serde JSON and Tokio.
+  [Dependency upgrade notes](docs/RUNE_UPDATE.md).
+
 ## 0.16.2
 
 - Update Rune and Rune Kit to `b33c26be5791fae3de2d89fd50feb55df7edb164`.

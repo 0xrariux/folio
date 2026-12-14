@@ -1,6 +1,6 @@
 # Dependency upgrade — December 13, 2026
 
-Folio's development build pins Rune and Rune Kit to
+Folio 0.17.0 pins Rune and Rune Kit to
 **`393239ad3ca3c73b8a6a6b6668470757b31786b2`**, 1,864 commits ahead of
 `b33c26be`. The review uses Rune's unreleased changelog fragments and manifests.
 [Exact revision comparison](https://github.com/anomalyco/rune/compare/b33c26be5791fae3de2d89fd50feb55df7edb164...393239ad3ca3c73b8a6a6b6668470757b31786b2) ·
