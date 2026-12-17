@@ -290,9 +290,14 @@ The installed app downloads and replaces a prebuilt bundle after a verified
 backup; a failed launch restores the previous bundle. An incompatible storage
 contract requires a reviewed manual migration. See [release operations](RELEASES.md).
 
-**Library** manages local module definitions and catalogs, reviewed installation,
-activation, deactivation, uninstall and retained data. No functional modules or
-external executable runtime are included. See [module lifecycle](MODULES.md).
+**Library** checks the [Folio Extensions catalog](https://github.com/0xrariux/folio-extensions)
+on GitHub each time you open it. Use **Refresh** to check again or **Import file…**
+to install from a local definition. Install **Versions** in **Discover**, enable
+it in **Installed**, then open the new sidebar entry. For existing installations,
+choose **Review update**, confirm and enable the extension again.
+Review the suggested watchlist and use **Check GitHub** for a fresh comparison.
+**Changes by project** groups update prompts by repository.
+See [Versions and the module lifecycle](MODULES.md).
 
 ## Development and validation
 
@@ -325,7 +330,7 @@ usage still requires qualification. See [Rune integration notes](RUNE_UPDATE.md)
 
 No synchronization, collaboration, hosted sharing, Notion/Markdown/CSV import,
 gallery, timeline, block columns, free widget layout, full formula language or
-executable modules are implemented. The notebook is loaded in memory; table row
+external module runtime are implemented. The notebook is loaded in memory; table row
 virtualization does not make all navigation or editing virtualized. A successful
 build is not a guarantee against engine or hardware faults. Keep an independent,
 verified backup outside the Mac.

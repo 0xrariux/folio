@@ -567,7 +567,7 @@ fn icons(s: &State, p: Palette) -> El {
 
 pub(super) fn view(s: &State, p: Palette) -> Vec<El> {
     let menu = match &s.panel {
-        Panel::Closed | Panel::Settings | Panel::Library => return vec![],
+        Panel::Closed | Panel::Settings | Panel::Library | Panel::Versions => return vec![],
         Panel::ModuleReview => return vec![super::library::review(s,p)],
         Panel::ModuleConfirm => return vec![super::library::confirm(s,p)],
         Panel::Security => return vec![super::settings::security_dialog(s, p)],

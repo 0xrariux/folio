@@ -1,4 +1,4 @@
-//! Only transient definitions are used here. No functional module is shipped in the app.
+//! Exercise lifecycle rules with transient definitions and the built-in catalog.
 use folio::{
     modules::{self, Action, Candidate, Catalog, Registry},
     security,
@@ -148,11 +148,45 @@ fn catalogs_can_be_added_replaced_removed_without_removing_installed_modules() {
     r.apply(Action::RemoveCatalog(catalog.id)).unwrap();
     assert!(r.records[id].installed);
     assert!(r.catalogs.is_empty());
-    assert!(
-        Catalog::built_in().modules.is_empty(),
-        "No actual module should be shipped yet"
-    );
+    let builtin = Catalog::built_in();
+    builtin.validate().unwrap();
+    let mut definition = builtin.modules[0].clone();
+    assert_eq!(definition["id"], modules::VERSIONS_ID);
+    Candidate::new(definition.clone()).unwrap();
+    definition["author"] = json!("Another publisher");
+    assert!(Candidate::new(definition.clone()).is_err());
+    definition["id"] = json!("org.example.clone");
+    assert!(Candidate::new(definition).is_err());
 }
+#[test]
+fn versions_profiles_are_limited_to_the_compiled_runtime_and_its_permissions() {
+    let raw: Value = serde_json::from_str(folio_versions::DEFINITION).unwrap();
+    assert_eq!(raw, Catalog::built_in().modules[0]);
+    Candidate::new(raw.clone()).unwrap();
+    for (field, invalid) in [
+        ("runtime", json!("builtin")),
+        ("id", json!("org.example.clone")),
+        ("name", json!("Other")),
+        ("permissions", json!(["storage", "network"])),
+        ("data_version", json!(2)),
+        ("version", json!("2.0.0")),
+        ("configuration", Value::Null),
+        ("entrypoint", json!("custom")),
+    ] {
+        let mut modified = raw.clone();
+        modified[field] = invalid;
+        assert!(Candidate::new(modified).is_err(), "{field}");
+    }
+    let mut profile = raw["configuration"].clone();
+    let mut other = manifest("org.example.other", "1.0.0");
+    other["configuration"] = profile.clone();
+    assert!(Candidate::new(other).is_err());
+    profile["cargo"]["https://other.invalid"] = json!(["pkg"]);
+    let mut invalid = raw;
+    invalid["configuration"] = profile;
+    assert!(Candidate::new(invalid).is_err());
+}
+
 #[test]
 fn unavailable_future_definitions_remain_opaque_and_do_not_block_the_notebook() {
     runtime().block_on(async {

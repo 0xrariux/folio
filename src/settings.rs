@@ -405,7 +405,7 @@ impl State {
                 }
                 if matches!(
                     previous_panel,
-                    Panel::Library | Panel::ModuleReview | Panel::ModuleConfirm
+                    Panel::Library | Panel::Versions | Panel::ModuleReview | Panel::ModuleConfirm
                 ) {
                     self.panel = previous_panel;
                 } else if was_settings {

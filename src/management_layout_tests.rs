@@ -71,6 +71,7 @@ fn library_fills_the_content_pane_and_reflows_when_the_window_resizes() {
     );
     for key in [
         "library-add",
+        "library-refresh",
         "library-close",
         "library-search",
         "library-tab-retained",

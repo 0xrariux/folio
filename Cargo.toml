@@ -1,6 +1,6 @@
 [package]
 name = "folio"
-version = "0.17.0"
+version = "0.18.0"
 edition = "2024"
 default-run = "folio"
 license = "MIT"
@@ -25,6 +25,7 @@ rune-kit = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "time"] }
+folio-versions = { git = "https://github.com/0xrariux/folio-extensions.git", rev = "6f57430dc871367f28c0c044122b57d6e997f760" }
 # Folio searches its documents directly; it does not use Turso FTS indexes.
 # Keep unused optional FTS disabled; encryption is provided by the SDK.
 turso = { version = "=0.8.4", default-features = false, features = ["mimalloc"] }

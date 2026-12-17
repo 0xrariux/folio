@@ -1,27 +1,93 @@
 # Modules and Library
 
-Folio 0.13 prepares a versioned module host. **No functional modules are bundled.**
-The only supported runtime, `manifest`, loads definitions and manages their
-lifecycle and private state. It does not execute code or add module views.
-Native libraries, Wasm, scripts, shell commands, network access, repository
-automation and AI integrations are not implemented in this first version.
+Open **Library → Discover** to browse the public
+[Folio Extensions](https://github.com/0xrariux/folio-extensions) catalog.
+**Versions** is the first extension. Folio compiles its Rust engine from a pinned
+Git revision. The installable package supplies the detection rules and suggested
+watchlist. Extensions can also use the `manifest` runtime for private state and
+lifecycle management. Neither runtime executes downloaded code.
+
+## Versions
+
+1. In **Library → Discover**, choose **Install** for Versions and review its access.
+   Open **Installed**, enable Versions and choose **Open Versions**. The sidebar
+   shortcut is available whenever the module is active.
+2. The first visit in a session starts a local scan. The default folder is
+   `~/Developer/repos`. Use **Choose folder…** to select another parent directory
+   or **Scan again** to refresh the local inventory without contacting GitHub.
+3. Review the project names, local versions and GitHub sources. **Track** accepts a
+   suggestion. **Ignore** moves it to **Ignored**. Restore a suggestion there or
+   use **Stop tracking** under **Tracking**. The suggested watchlist offers a
+   single confirmation for the detected Rust, Turso DB Local, Rune, Miden, Sculta
+   and RSCode entries. Other projects and Git dependencies remain independent.
+4. **Check GitHub** rereads the local files and checks only followed sources.
+   **Tracking** shows the result for each local use. Select a release, tag or
+   commit to inspect it on GitHub. **Changes by project** groups newer versions
+   and differing commits into one prompt per project. **Copy prompt** places the
+   text on your clipboard for review. Folio never applies the prompt, changes a
+   checkout, invokes a package manager or posts an issue.
+
+### What the scanner reads
+
+- The scanner looks at immediate project folders and reads Git metadata, Rust
+  toolchain files, `Cargo.toml`, `Cargo.lock` and `package.json`. It includes
+  manifests up to two directories below a project and nested `ui` packages.
+  It skips hidden folders, build outputs, vendored code, tests, fixtures,
+  examples and prototypes. A project with a GitHub origin can be followed
+  independently. A project without one can still contribute dependency pins.
+- Rust toolchain pins are distinct from minimum Rust requirements. Cargo
+  workspace and member dependencies use exact pins or unambiguous lockfile
+  resolutions. A local path to Rune uses the companion checkout's HEAD within
+  the repositories folder. Git dependencies use the pinned or resolved commit.
+  Miden SDK, protocol, VM, node and crypto versions are checked against their
+  respective upstreams. The web SDK comes from the npm manifest.
+- With the default folder, Folio also looks for `sculta-3d` under
+  `~/.npm/_npx/*/node_modules` and RSCode under `/opt/homebrew/Caskroom/rscode`.
+  The Sculta entry describes a cached package. The RSCode cask includes the
+  fourth packaging number. These entries are labeled separately from checkouts.
+- GitHub checks use public HTTPS requests without credentials. A request
+  identifies the upstream repository. The check never sends local paths,
+  pins, prompts or notebook content. Folio uses the latest stable numeric release,
+  then the highest stable version among the first 100 tags if needed, then
+  the default branch commit. Rune and Git pins use the commit directly.
+  A different commit needs an ancestry check before updating. Unknown pins,
+  missing checkouts, private repositories and network failures never count as
+  up to date. GitHub may rate limit repeated checks.
+
+The notebook stores the selected folder and review decisions in the module's
+private state. Missing items keep their selection until you forget them.
+Inventory and results stay in memory for the session. Disabling the module
+or locking the notebook clears the page and its results. GitHub checks are
+manual and independent of Folio's signed application updater.
 
 ## Using Library
 
-Open **Library** in the sidebar.
+Open **Library** in the sidebar. Folio requests the
+[public catalog](https://raw.githubusercontent.com/0xrariux/folio-extensions/main/catalog.json)
+in the background when the notebook is unlocked. **Refresh** repeats the check.
+Folio sends no notebook data, list of installed extensions or credentials with
+this request. Demo mode skips the request. Browsing the catalog never installs,
+updates or activates an extension.
+
+If GitHub is unavailable, Library keeps the last successful catalog for the
+session. It also includes the package bundled with the compiled engine for
+offline installation. Installed extensions work from the reviewed copy in the
+notebook. Versions can scan offline and needs GitHub for upstream comparisons.
 
 The page uses the full content pane. On wide windows a side panel summarizes
 installed, enabled and retained modules and provides catalog controls. It moves
 below the module list on smaller windows. The page header stays visible while
 the content scrolls.
 
-- **Discover** shows the built-in catalog and imported catalogs. The built-in
-  catalog is deliberately empty. **Manage catalogs** imports a local JSON catalog
-  or removes one; removing a catalog never uninstalls its modules.
-- **Add module…** imports a local JSON definition. Review its author, version and
+- **Discover** labels the source of each package. GitHub entries take precedence
+  over bundled copies with the same ID. **Manage catalogs** adds or removes local
+  JSON snapshots. Removing a catalog leaves its installed extensions in place.
+- **Import file…** imports a local JSON definition. Review its author, version and
   requested permissions before installing. Installation starts disabled.
-- **Installed** enables, disables and uninstalls definitions. An update requires
-  another explicit review and starts disabled again.
+- **Installed** enables, disables and uninstalls individual extensions.
+  **Review update** appears when a newer compatible GitHub package is available.
+  Confirm **Update** and then **Enable**. Updating from Versions 1.0.0 preserves
+  your chosen folder, tracked items and ignored suggestions.
 - **Retained data** reinstalls an uninstalled definition without needing the
   original file, or deletes its saved definition and data after confirmation.
 
@@ -32,14 +98,15 @@ copies. Reinstalling or updating preserves data, and cannot silently downgrade a
 module or guess a data migration. Library mutations are unavailable in demo mode
 and while the notebook is locked.
 
-Catalogs are imported snapshots, not remote feeds. This version has no online
-marketplace, automatic module download or publisher authentication. The saved
-SHA256 fingerprint identifies the exact reviewed JSON definition; it is not a
-publisher signature. Module names and authors are self-declared metadata.
+The GitHub URL is fixed in Folio. The client accepts HTTPS responses with no
+redirects and checks the catalog ID, format, size and uniqueness of module IDs.
+The saved SHA-256 fingerprint identifies the reviewed JSON definition.
+Publisher signatures are not supported. Names and authors are self-declared.
+The public index stays in memory and is cleared when you lock the notebook.
 
 ## Definition format, API 1
 
-This is a format illustration only, not an included module implementation:
+This example shows a definition for the storage-only runtime.
 
 ```json
 {
@@ -49,7 +116,7 @@ This is a format illustration only, not an included module implementation:
   "version": "1.0.0",
   "author": "Example author",
   "description": "A module definition, without executable code.",
-  "folio": ">=0.13.0, <0.14.0",
+  "folio": ">=0.17.0, <1.0.0",
   "api": 1,
   "runtime": "manifest",
   "data_version": 1,
@@ -58,13 +125,27 @@ This is a format illustration only, not an included module implementation:
 ```
 
 IDs use lowercase reverse-domain names. Versions and Folio requirements use
-SemVer. `description` and `permissions` can be omitted. Other fields are required;
-unknown definition fields are rejected during installation. Only `storage` is
-supported: access to that module's own opaque JSON state, never direct SQL or
-other modules' state. A definition with no storage permission can be installed
+SemVer. `description` and `permissions` can be omitted. All other fields shown
+above are required. Installation rejects unknown definition fields. Manifest
+modules can request only `storage`. This grants access to the module's own
+opaque JSON state. A definition with no storage permission can be installed
 but cannot obtain a storage session. Definitions are limited to 32 KiB.
 
-A catalog has the following envelope; each `modules` item is a complete definition:
+The host reserves `org.folio.versions` for the exact legacy 1.0.0 definition and
+the `versions` runtime. Versions packages from 1.1.0 up to 2.0.0 exclusive
+require a validated `configuration` with suggestion IDs and Cargo package
+mappings to GitHub repositories. The permissions, name, author and data version
+must match the host's supported values. Only this runtime can use the additional
+`repositories`, `local-tools` and `github` permissions. The host chooses how to
+access files and construct GitHub requests.
+
+To publish a compatible update, follow the
+[catalog maintenance instructions](https://github.com/0xrariux/folio-extensions#maintain-the-catalog).
+Change the definition, increase the package version and regenerate the catalog.
+Changes to the Rust engine require a reviewed revision change in Folio's
+`Cargo.toml`, an updated lockfile and a new application build.
+
+Each entry in the catalog's `modules` array contains a complete definition.
 
 ```json
 {
@@ -103,7 +184,7 @@ Different bytes under an existing version, older versions and a changed
 implemented and tested handler before this restriction can be relaxed.
 
 The core `Store::module_session`, `read_module_data` and `write_module_data`
-methods are the storage boundary prepared for future host adapters. Sessions are
+methods are the storage boundary used by Versions. Sessions are
 opaque, non-serializable capabilities bound to a profile instance, installation
 identity, definition, permission grant and activation generation. Disable, uninstall, replacement,
 restore, vault lock and reopening invalidate previous sessions. The registry
@@ -137,19 +218,21 @@ or future module's manifest and data remain opaque and preserved, with activatio
 denied until supported; this does not prevent reading other notebook content.
 Malformed registry envelopes still fail closed.
 
-Future work can add view contributions, a sandboxed runtime, signed distribution,
+Future work can add external view contributions, a sandboxed runtime, signed distribution,
 permission-specific host APIs and transactional module-data migrations. Those
-features must be designed before importing any executable package. A development
-project module and Codex integration are deliberately outside this foundation.
+features must be designed before importing any executable package.
 
-Validation:
+## Validation
 
 ```sh
 cargo test --locked --test modules
 cargo test --locked --bin folio module_library_tests
+cargo test --locked --bin folio module_library::online
 cargo test --locked --all-targets
 python3 scripts/build-app.py --development --verify-storage
 ```
 
 The release build gate runs both historical storage compatibility and module
 lifecycle tests in the production release profile.
+Run `cargo test --locked --bin folio public_catalog_offers_versions -- --ignored`
+to check the live public catalog. The regular test suite works offline.

@@ -152,8 +152,8 @@ and bundle rollback cannot alone undo a migrated database.
 Preserve module definitions, grants, catalogs and opaque state, including unavailable
 modules, as documented in `docs/MODULES.md`. SQL schema 4 and notebook format 2
 are covered by backup/restore rehearsals. Both `data_safety` and `modules` tests
-must pass in release profile before publication. No functional modules or
-executable module runtime are currently shipped.
+must pass in release profile before publication. The Versions extension performs
+read-only comparisons. Online and imported definitions cannot run external code.
 
 Application-specific distribution signatures do not replace Developer ID or
 notarization. Preserve Gatekeeper and user approval; do not silently remove quarantine.

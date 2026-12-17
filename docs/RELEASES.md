@@ -35,6 +35,7 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 | Folio version | `Cargo.toml`, `Cargo.lock`, top entry of `CHANGELOG.md` |
 | Rust toolchain | `rust-toolchain.toml` |
 | Rune source and vendored patches | full SHA in `folio-update.json` and Cargo.toml; locked Git sources |
+| Versions extension engine | full Git revision of [Folio Extensions](https://github.com/0xrariux/folio-extensions) in `Cargo.toml` and `Cargo.lock` |
 | Turso | exact dependency in `Cargo.toml` and resolved `Cargo.lock` |
 | Update protocol and trust anchor | `release.json` |
 | Published stable build | immutable Git tag `vVERSION`, signed GitHub Release assets |
@@ -42,7 +43,9 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 The current source pins Rust **1.100.1**, Rune
 `393239ad3ca3c73b8a6a6b6668470757b31786b2`, and Turso **0.8.4** with optional
-FTS disabled. Folio 0.17.0 uses the same storage contract as 0.16.2. Upgrades
+FTS disabled. Folio 0.18.0 bundles the Versions 1.1.0 engine from
+`6f57430dc871367f28c0c044122b57d6e997f760`. It keeps the same storage contract
+as Folio 0.17.0 and 0.16.2. Upgrades
 from Turso 0.8.3 builds follow the manual procedure in the [upgrade notes](RUNE_UPDATE.md).
 
 Rune's crate version alone is insufficient: its Git revision and vendor patches

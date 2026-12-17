@@ -636,6 +636,26 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 .pb(6.0)
                 .gap(6.0)
                 .children(update_button(s, p))
+                .children(s.versions_enabled().then(|| {
+                    let changes = s.library.versions.changes().count();
+                    let mut link =
+                        sidebar_action("versions", "Versions", &glyph::LAYERS, p, |s, _| {
+                            s.open_versions()
+                        })
+                        .fill(if matches!(s.panel, Panel::Versions) {
+                            p.tint
+                        } else {
+                            p.sidebar
+                        });
+                    if changes > 0 {
+                        link = link.child(el().grow(1.)).child(super::management::badge(
+                            changes.to_string(),
+                            true,
+                            p,
+                        ));
+                    }
+                    link
+                }))
                 .child(
                     sidebar_action("library", "Library", &glyph::LIBRARY, p, |s, _| {
                         s.open_library()

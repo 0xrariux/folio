@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0
+
+- Browse the public [Folio Extensions catalog](https://github.com/0xrariux/folio-extensions)
+  in **Library → Discover**. Review and install each extension individually.
+  Manage updates, activation and removal in **Installed**. Your saved settings
+  survive updates and reinstallation.
+- Install **Versions 1.1.0** and enable it in **Installed** to open it from the
+  sidebar. Scan a local folder, then choose which projects and dependencies to
+  follow. A bundled copy lets you install Versions offline.
+- Use **Check GitHub** to compare tracked versions with releases, tags or commits.
+  **Changes by project** groups differences into an update prompt you can copy
+  for each affected repository. Folio leaves your checkouts untouched.
+
 ## 0.17.0
 
 - Select and copy rich text across multiple blocks in a note. Keep the text

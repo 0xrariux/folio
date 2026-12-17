@@ -12,11 +12,11 @@ If you like the way Notion organizes information and want a local workspace
 without an account or a browser, Folio is built for that workflow.
 
 Write offline, organize projects your way, and keep your notebook on your device.
-The next step is optional modules: add the capabilities you need while keeping
-the everyday interface focused.
+Optional modules add tools for specific workflows. The first one, Versions,
+tracks development projects and dependencies.
 
-> **Actively developed, early-stage software.** The core workspace is usable today;
-> modules are the next development focus. Follow the [changelog](CHANGELOG.md)
+> **Actively developed, early-stage software.** The core workspace and the first
+> optional module are available. Follow the [changelog](CHANGELOG.md)
 > for progress and changes between versions.
 
 ![Folio's native workspace showing a project collection with table, Kanban, calendar, and dashboard views.](assets/screenshots/folio-workspace.png)
@@ -54,18 +54,22 @@ The goal is to make Folio adaptable without filling the core app with every
 specialized feature. Choose an add-on from **Library**, enable it when you need
 it, and remove it when your workflow changes.
 
-**The foundation is already in place:** Library manages local module definitions
-and catalogs, installation, activation, deactivation, and uninstall. Module state
-is isolated and included in notebook backups. Uninstall keeps that state for
-reinstallation; deleting it requires confirmation and a verified recovery backup.
+**Library → Discover** checks the public [Folio Extensions](https://github.com/0xrariux/folio-extensions)
+catalog on GitHub. Choose **Refresh** to check again. You can also import JSON
+files and local catalogs. Review each extension before installing it.
+**Installed** lets you update, enable, disable or uninstall each one independently.
+Your notebook backups include each extension's private data. Uninstalling keeps
+it in **Retained data** for reinstallation.
 
-**Next:** functional modules, interface extension points, and reviewed package
-installation and updates. A planned first add-on will connect development projects
-to repositories and reuse Folio's notes, tasks, and Kanban views.
+Install **Versions** from **Library → Discover**, then enable it under **Installed**.
+Open **Versions** in the sidebar, review the local suggestions and choose what
+to track. **Check GitHub** compares the selected projects and dependencies with
+public releases, tags or commits. **Changes by project** gives you an update
+prompt to copy for each affected repository. Folio leaves your checkouts untouched.
 
-No functional modules or executable module runtime are shipped yet. The online
-catalog and add-on distribution are still to come.
-[Read about the module foundation](docs/MODULES.md).
+The Versions engine ships with Folio. The catalog supplies its detection rules
+and suggestions. Downloaded JSON definitions cannot run external code.
+[Read about scanning, permissions and module data](docs/MODULES.md).
 
 ## A Rust application from interface to storage
 

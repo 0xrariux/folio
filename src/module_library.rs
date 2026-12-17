@@ -1,8 +1,11 @@
+pub mod online;
+
+use crate::versions::{Versions, Watchlist};
 use crate::{
     state::{Panel, Phase, State},
     workspace_worker::Request,
 };
-use folio::modules::{Action, Candidate, Registry};
+use folio::modules::{Action, Candidate, Registry, VERSIONS_ID};
 use rune::{FileDialogOptions, TextEdit, Tx};
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
@@ -18,6 +21,8 @@ pub enum Confirmation {
 }
 #[derive(Default)]
 pub struct Library {
+    pub online: online::Online,
+    pub versions: Versions,
     pub registry: Registry,
     pub loaded: bool,
     pub pending: bool,
@@ -31,11 +36,13 @@ pub struct Library {
     pub error: Option<String>,
 }
 pub enum Job {
+    SaveVersions(Watchlist),
     Inspect(std::path::PathBuf),
     Catalog(std::path::PathBuf),
     Apply(Action),
 }
 pub enum Reply {
+    VersionsSaved(Registry, Watchlist),
     Registry(Registry),
     Candidate(Box<Candidate>),
 }
@@ -50,6 +57,23 @@ impl State {
         self.edit();
         self.open_settings();
         self.panel = Panel::Library;
+        self.library.online.requested = true;
+    }
+    pub fn poll_library(&mut self) -> bool {
+        let changed = self.library.online.poll();
+        if self.library.online.requested
+            && matches!(self.panel, Panel::Library)
+            && matches!(self.phase, Phase::Ready)
+            && self.library.loaded
+            && !self.demo
+            && !self.settings.busy
+            && !self.settings.locked
+            && let Some(wake) = self.export_wake.clone()
+        {
+            self.library.online.refresh(wake);
+            return true;
+        }
+        changed
     }
     pub fn library_job(&mut self, job: Job) {
         if self.demo
@@ -79,7 +103,7 @@ impl State {
                 title: if catalog {
                     "Add a module catalog"
                 } else {
-                    "Add a module definition"
+                    "Import an extension definition"
                 }
                 .into(),
                 ..Default::default()
@@ -159,7 +183,42 @@ impl State {
         }
         self.library.error = None;
         match reply {
+            Reply::VersionsSaved(registry, watch) => {
+                self.library.registry = registry;
+                let v = &mut self.library.versions;
+                let changed = v.watch.folder != watch.folder;
+                let previous = v.watch.tracked();
+                v.watch = watch;
+                let sources = v.sources();
+                if v.watch.tracked() > previous + 1 {
+                    v.tab = crate::versions::Tab::Tracking;
+                }
+                v.results.retain(|source, _| sources.contains(source));
+                if changed {
+                    v.inventory = None;
+                    self.scan_versions();
+                }
+            }
             Reply::Registry(registry) => {
+                if pending && self.library.review.is_some() {
+                    self.library.tab = Tab::Installed;
+                    self.library.search = TextEdit::default();
+                    self.library.visible_limit = 0;
+                }
+                if !pending
+                    || registry.records.get(VERSIONS_ID)
+                        != self.library.registry.records.get(VERSIONS_ID)
+                {
+                    self.library.versions = if registry
+                        .records
+                        .get(VERSIONS_ID)
+                        .is_some_and(|r| r.active())
+                    {
+                        Versions::load(&registry)
+                    } else {
+                        Versions::default()
+                    };
+                }
                 self.library.registry = registry;
                 self.library.loaded = true;
                 if pending {

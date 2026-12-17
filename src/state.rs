@@ -21,6 +21,7 @@ pub enum Panel {
     Closed,
     Settings,
     Library,
+    Versions,
     ModuleReview,
     ModuleConfirm,
     Security,

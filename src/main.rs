@@ -21,6 +21,7 @@ mod state;
 mod table_layout;
 mod tracking;
 mod ui;
+mod versions;
 mod worker;
 mod workspace_worker;
 
@@ -58,6 +59,8 @@ fn poll(state: &mut State, _: f64, tx: &mut Tx) -> bool {
         .unwrap_or_default();
     let mut changed = poll_updates(state, events, tx);
     changed |= state.poll_settings(tx);
+    changed |= state.poll_library();
+    changed |= state.poll_versions();
     if !state.demo
         && ((matches!(state.phase, state::Phase::Ready)
             && state.workspace.preferences_loaded

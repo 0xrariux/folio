@@ -84,6 +84,13 @@ pub async fn handle_secure(
             use crate::module_library::{Job, Reply};
             use folio::modules::{self, Action};
             Ok(Response::Library(Ok(match job {
+                Job::SaveVersions(watch) => {
+                    let session = store.module_session(modules::VERSIONS_ID).await?;
+                    store
+                        .write_module_data(&session, serde_json::to_value(&watch)?)
+                        .await?;
+                    Reply::VersionsSaved(store.module_registry().await?, watch)
+                }
                 Job::Inspect(path) => {
                     let raw = workspace::read_limited(&path, modules::MAX_MANIFEST)?;
                     Reply::Candidate(Box::new(modules::Candidate::new(serde_json::from_slice(
@@ -302,7 +309,9 @@ impl Request {
                 | Self::Restore(_)
                 | Self::Import { .. }
                 | Self::Library(
-                    crate::module_library::Job::Apply(_) | crate::module_library::Job::Catalog(_)
+                    crate::module_library::Job::Apply(_)
+                        | crate::module_library::Job::Catalog(_)
+                        | crate::module_library::Job::SaveVersions(_)
                 )
         )
     }

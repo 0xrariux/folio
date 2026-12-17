@@ -19,6 +19,7 @@ mod sidebar;
 mod table;
 #[cfg(test)]
 mod theme_tests;
+mod versions;
 mod workspace;
 
 use crate::state::{Panel, Phase, State};
@@ -234,6 +235,8 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
                 p,
                 cx.layout_size("main").map_or(952., |size| size[0]),
             )
+        } else if matches!(state.panel, Panel::Versions) && state.versions_enabled() {
+            versions::view(state, p)
         } else if matches!(
             state.panel,
             Panel::Library | Panel::ModuleReview | Panel::ModuleConfirm
@@ -298,6 +301,8 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
             .child(label(
                 if matches!(state.panel, Panel::Settings) {
                     "Workspace preferences"
+                } else if matches!(state.panel, Panel::Versions) {
+                    "Projects and dependencies"
                 } else if matches!(
                     state.panel,
                     Panel::Library | Panel::ModuleReview | Panel::ModuleConfirm

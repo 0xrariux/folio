@@ -185,7 +185,7 @@ fn unsupported_packages_leave_the_notebook_unchanged_and_show_a_library_error() 
     assert!(!rt.state.workspace.busy);
 }
 #[test]
-fn library_is_usable_at_minimum_size_and_demo_does_not_ship_fake_modules() {
+fn library_is_usable_at_minimum_size_and_demo_leaves_modules_uninstalled() {
     let mut state = State::demo();
     state.open_library();
     let mut rt = Runtime::new(state, crate::ui::view, (920., 620.), Env::new(false, 1.));
@@ -203,7 +203,10 @@ fn library_is_usable_at_minimum_size_and_demo_does_not_ship_fake_modules() {
         assert!(rt.find(key).is_some(), "{key}");
     }
     assert!(rt.state.library.registry.is_empty());
-    assert!(folio::modules::Catalog::built_in().modules.is_empty());
+    assert!(
+        rt.find("library-install-org.folio.library-org.folio.versions")
+            .is_some()
+    );
     tap(&mut rt, "library-tab-retained");
     rt.key(Key::Escape.into());
     rt.frame(0.);
@@ -327,7 +330,7 @@ fn large_catalogs_render_in_batches_and_search_resets_the_batch() {
     tap(&mut rt, "library-show-more");
     assert_eq!(count(&rt), 80);
     tap(&mut rt, "library-show-more");
-    assert_eq!(count(&rt), 100);
+    assert_eq!(count(&rt), 101);
     rt.update(|_, tx| {
         tx.scroll_into_view("library-search");
         tx.focus("library-search", false);
@@ -337,4 +340,266 @@ fn large_catalogs_render_in_batches_and_search_resets_the_batch() {
     rt.frame(0.);
     assert_eq!(count(&rt), 1);
     assert!(rt.find("library-show-more").is_none());
+}
+
+#[test]
+fn online_extensions_are_reviewed_individually_and_survive_offline_restarts() {
+    use crate::{module_library::online, versions::Tab};
+    use folio::modules::{Catalog, VERSIONS_ID};
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("folio.db");
+    let repos = dir.path().join("repos");
+    let project = repos.join("app");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("Cargo.toml"),
+        "[dependencies]\nexample='=1.2.3'",
+    )
+    .unwrap();
+    let mut rt = app(&db);
+    tap(&mut rt, "library");
+    assert!(rt.state.library.online.requested);
+
+    // Install the original Versions definition and persist actual review decisions.
+    let legacy = serde_json::from_str(include_str!("modules/versions_1_0.json")).unwrap();
+    rt.update(|s, _| s.review_module(legacy));
+    rt.frame(0.);
+    tap(&mut rt, "library-confirm-install");
+    wait(&mut rt, |s| !s.library.pending);
+    tap(&mut rt, "library-toggle-org.folio.versions");
+    wait(&mut rt, State::versions_enabled);
+    rt.update(|s, _| s.library.versions.watch.folder = Some(repos.clone()));
+    tap(&mut rt, "library-open-versions");
+    wait(&mut rt, |s| s.library.versions.inventory.is_some());
+    rt.update(|s, _| s.review_versions(&["rust".into()], Tab::Tracking));
+    wait(&mut rt, State::versions_ready);
+    tap(&mut rt, "versions-close");
+    let before = rt.state.library.registry.clone();
+
+    let mut versions: serde_json::Value = serde_json::from_str(folio_versions::DEFINITION).unwrap();
+    versions["version"] = "1.2.0".into();
+    versions["configuration"]["cargo"]["example/repo"] = serde_json::json!(["example"]);
+    let other = "org.example.extra";
+    let catalog = Catalog {
+        format: 1,
+        id: online::ID.into(),
+        name: "Folio Extensions".into(),
+        modules: vec![versions.clone(), raw(other, "1.0.0")],
+    };
+    rt.update(|s, _| {
+        s.library.online.requested = false;
+        s.library.online.request.request(catalog.clone(), Ok);
+    });
+    wait(&mut rt, |s| s.library.online.catalog.is_some());
+    assert_eq!(rt.state.library.registry, before);
+    tap(&mut rt, "library-tab-discover");
+    assert!(
+        rt.find("library-install-org.folio.library-org.folio.versions")
+            .is_none()
+    );
+    assert!(
+        rt.find("library-install-org.folio.extensions-org.folio.versions")
+            .is_some()
+    );
+    tap(
+        &mut rt,
+        "library-install-org.folio.extensions-org.example.extra",
+    );
+    tap(&mut rt, "library-confirm-install");
+    wait(&mut rt, |s| s.library.registry.records.contains_key(other));
+    tap(&mut rt, "library-toggle-org.example.extra");
+    wait(&mut rt, |s| s.library.registry.records[other].active());
+    tap(&mut rt, "library-update-org.folio.versions");
+    tap(&mut rt, "library-cancel-review");
+    assert_eq!(
+        rt.state.library.registry.records[VERSIONS_ID],
+        before.records[VERSIONS_ID]
+    );
+    tap(&mut rt, "library-update-org.folio.versions");
+    tap(&mut rt, "library-confirm-install");
+    wait(&mut rt, |s| !s.library.pending);
+    let updated = &rt.state.library.registry.records[VERSIONS_ID];
+    assert_eq!(updated.manifest, versions);
+    assert_eq!(updated.data, before.records[VERSIONS_ID].data);
+    assert!(!updated.enabled);
+    assert!(rt.state.library.registry.records[other].active());
+    assert!(rt.find("library-update-org.folio.versions").is_none());
+    tap(&mut rt, "library-toggle-org.folio.versions");
+    wait(&mut rt, State::versions_enabled);
+    tap(&mut rt, "library-toggle-org.example.extra");
+    wait(&mut rt, |s| !s.library.registry.records[other].active());
+    assert!(rt.state.versions_enabled());
+    tap(&mut rt, "library-refresh");
+    assert!(rt.state.library.online.requested);
+    rt.update(|s, _| {
+        s.library
+            .online
+            .request
+            .request((), |()| Err("offline".into()))
+    });
+    wait(&mut rt, |s| s.library.online.error.is_some());
+    assert_eq!(rt.state.library.online.catalog.as_ref(), Some(&catalog));
+    assert!(rt.state.library.registry.catalogs.is_empty());
+    drop(rt);
+
+    let mut rt = app(&db);
+    assert!(rt.state.library.online.catalog.is_none());
+    assert!(!rt.state.library.registry.records[other].active());
+    tap(&mut rt, "versions");
+    wait(&mut rt, |s| s.library.versions.inventory.is_some());
+    let saved = &rt.state.library.versions;
+    assert!(saved.watch.tab("rust") == Tab::Tracking);
+    assert_eq!(saved.watch.folder(), repos);
+    assert!(
+        saved
+            .inventory
+            .as_ref()
+            .unwrap()
+            .items
+            .contains_key("cargo:example/repo")
+    );
+}
+
+#[test]
+fn versions_requires_enable_and_retains_reviewed_sources_across_restarts() {
+    use crate::versions::{
+        Tab,
+        github::{Kind, Remote},
+    };
+    use folio::modules::VERSIONS_ID;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("folio.db");
+    let repos = dir.path().join("repositories");
+    let project = repos.join("app");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("rust-toolchain.toml"),
+        "[toolchain]\nchannel='1.97.1'",
+    )
+    .unwrap();
+    std::fs::write(project.join("Cargo.toml"), "[dependencies]\nturso='=0.8.3'").unwrap();
+    let mut rt = app(&db);
+    let original = rt.state.pages.clone();
+    tap(&mut rt, "library");
+    tap(
+        &mut rt,
+        "library-install-org.folio.library-org.folio.versions",
+    );
+    tap(&mut rt, "library-confirm-install");
+    wait(&mut rt, |s| {
+        s.library.registry.records.contains_key(VERSIONS_ID) && !s.library.pending
+    });
+    assert!(rt.find("versions").is_none());
+    tap(&mut rt, "library-tab-installed");
+    tap(&mut rt, "library-toggle-org.folio.versions");
+    wait(&mut rt, State::versions_enabled);
+    rt.update(|s, _| s.library.versions.watch.folder = Some(dir.path().into()));
+    tap(&mut rt, "library-open-versions");
+    wait(&mut rt, |s| s.library.versions.inventory.is_some());
+    tap(&mut rt, "versions-folder");
+    rt.resolve_file_dialog(Some(repos.clone())).unwrap();
+    wait(&mut rt, |s| {
+        s.versions_ready() && s.library.versions.watch.folder() == repos
+    });
+    assert!(rt.find("versions-page").is_some());
+    assert!(rt.state.library.versions.sources().is_empty());
+    assert!(rt.state.library.versions.results.is_empty());
+    tap(&mut rt, "versions-ignore-rust");
+    wait(&mut rt, State::versions_ready);
+    tap(&mut rt, "versions-track-turso");
+    wait(&mut rt, State::versions_ready);
+    assert!(rt.state.library.versions.watch.tab("rust") == Tab::Ignored);
+    let sources = rt.state.library.versions.sources();
+    assert_eq!(sources.len(), 1);
+    let source = sources.first().unwrap().clone();
+    assert_eq!(source.slug, "tursodatabase/turso");
+    assert_eq!(rt.state.pages, original);
+    drop(rt);
+
+    let mut rt = app(&db);
+    rt.set_viewport((920., 620.), 1.);
+    tap(&mut rt, "versions");
+    wait(&mut rt, |s| s.library.versions.inventory.is_some());
+    assert!(rt.state.library.versions.watch.tab("rust") == Tab::Ignored);
+    assert_eq!(rt.state.library.versions.sources(), sources);
+    assert_eq!(rt.state.library.versions.watch.folder(), repos);
+    rt.update(|s, _| {
+        s.library.versions.results.insert(
+            source.clone(),
+            Ok(Remote {
+                kind: Kind::Release,
+                value: "v0.8.4".into(),
+            }),
+        );
+    });
+    rt.frame(0.);
+    assert_eq!(rt.state.library.versions.changes().count(), 1);
+    for _ in 0..40 {
+        rt.frame(1. / 60.);
+    }
+    for key in [
+        "versions-check",
+        "versions-folder",
+        "versions-scan",
+        "versions-tab-suggestions",
+        "versions-tab-tracking",
+        "versions-tab-ignored",
+        "versions-turso-0-prompt",
+    ] {
+        let control = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap();
+        assert!(
+            control.rect[0] + control.rect[2] <= 921.,
+            "{key} is outside the window"
+        );
+    }
+    tap(&mut rt, "versions-turso-0-prompt");
+    assert!(
+        rt.state
+            .export_message
+            .as_ref()
+            .is_some_and(|s| s.contains("copied"))
+    );
+    tap(&mut rt, "versions-tab-changes");
+    tap(&mut rt, "versions-group-prompt-0");
+    let text = crate::versions::prompt(rt.state.library.versions.changes());
+    for expected in [
+        "app",
+        "Cargo.toml",
+        "0.8.3",
+        "v0.8.4",
+        "https://github.com/tursodatabase/turso/releases/tag/v0.8.4",
+    ] {
+        assert!(text.contains(expected), "{expected}");
+    }
+    assert!(!text.contains("1.97.1"));
+    tap(&mut rt, "versions-tab-ignored");
+    tap(&mut rt, "versions-reset-rust");
+    wait(&mut rt, State::versions_ready);
+    tap(&mut rt, "versions-tab-suggestions");
+    tap(&mut rt, "versions-track-rust");
+    wait(&mut rt, State::versions_ready);
+    assert_eq!(rt.state.library.versions.sources().len(), 2);
+    std::fs::write(project.join("Cargo.toml"), "[dependencies]\nturso='=0.8.4'").unwrap();
+    tap(&mut rt, "versions-scan");
+    wait(&mut rt, |s| s.library.versions.inventory.is_some());
+    assert!(rt.state.library.versions.results.is_empty());
+    assert_eq!(
+        rt.state.library.versions.inventory.as_ref().unwrap().items["turso"]
+            .uses
+            .first()
+            .unwrap()
+            .version,
+        "0.8.4"
+    );
+    tap(&mut rt, "versions-close");
+    tap(&mut rt, "library-tab-installed");
+    tap(&mut rt, "library-toggle-org.folio.versions");
+    wait(&mut rt, |s| !s.versions_enabled());
+    assert!(rt.find("versions").is_none());
+    assert!(rt.state.library.versions.inventory.is_none());
+    assert!(rt.state.library.registry.records[VERSIONS_ID].has_data());
 }

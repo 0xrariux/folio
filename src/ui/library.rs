@@ -1,6 +1,6 @@
 use super::{Palette, action, label, management as layout};
 use crate::{
-    module_library::{Confirmation, Job, Tab},
+    module_library::{Confirmation, Job, Tab, online},
     state::{Panel, State},
 };
 use folio::{
@@ -13,6 +13,42 @@ fn hint(message: impl Into<String>, p: Palette) -> El {
 }
 fn card(p: Palette) -> El {
     layout::surface(p)
+}
+fn catalog_status(s: &State, blocked: bool, p: Palette) -> El {
+    let remote = &s.library.online;
+    let busy = remote.request.is_busy();
+    let status = if s.demo {
+        "Bundled extensions · Demo".into()
+    } else if busy {
+        "Checking GitHub for extensions…".into()
+    } else if remote.error.is_some() {
+        match &remote.checked {
+            Some(time) => format!("Refresh failed · Using catalog from {time}"),
+            None => "Refresh failed · Using bundled extensions".into(),
+        }
+    } else if let Some(time) = &remote.checked {
+        format!("GitHub · Catalog checked {time}")
+    } else {
+        "Folio Extensions · GitHub".into()
+    };
+    let mut message = label(status, 12., p.muted).grow(1.).min_w(0.).wrap();
+    if let Some(error) = &remote.error {
+        message = message.help(error).role("alert");
+    }
+    row()
+        .key("library-online")
+        .w_full()
+        .center_y()
+        .gap(10.)
+        .child(message)
+        .child(
+            action("library-refresh", "Refresh", p, |s, _| {
+                s.library.online.requested = true;
+            })
+            .h(32.)
+            .border(1., p.line)
+            .disabled(blocked || busy),
+        )
 }
 fn empty(title: &str, message: &str, p: Palette) -> El {
     card(p)
@@ -48,7 +84,7 @@ fn context(s: &State, blocked: bool, p: Palette) -> El {
     let retained = records.values().filter(|r| !r.installed).count();
     let mut summary = card(p).key("library-summary").child(layout::heading(
         "Your library",
-        "Your modules at a glance.",
+        "Extensions in this notebook.",
         &icons::LIBRARY,
         p,
     ));
@@ -72,15 +108,26 @@ fn context(s: &State, blocked: bool, p: Palette) -> El {
     let mut sources = card(p)
         .key("library-sources")
         .child(layout::heading(
-            "Module sources",
-            "Choose where your modules come from.",
+            "Extension sources",
+            "Browse GitHub or add local catalogs.",
             &icons::FOLDER,
             p,
         ))
-        .child(hint(
-            "Add a local catalog to discover modules, or import a module directly.",
-            p,
-        ))
+        .child(
+            action(
+                "library-github",
+                "View extensions on GitHub ↗",
+                p,
+                |s, tx| {
+                    if let Err(error) = tx.open_url(online::REPOSITORY) {
+                        s.library.error = Some(error.to_string());
+                    }
+                },
+            )
+            .h(34.)
+            .fill(p.tint)
+            .justify_start(),
+        )
         .child(
             action(
                 "library-catalogs",
@@ -169,7 +216,7 @@ fn unavailable(record: &Record) -> Option<String> {
     }
     None
 }
-fn available(raw: &serde_json::Value, source: &str, s: &State, p: Palette) -> El {
+fn available(raw: &serde_json::Value, source: &str, origin: &str, s: &State, p: Palette) -> El {
     let id = raw.get("id").and_then(|v| v.as_str()).unwrap_or("unknown");
     let name = raw.get("name").and_then(|v| v.as_str()).unwrap_or(id);
     let version = raw.get("version").and_then(|v| v.as_str()).unwrap_or("?");
@@ -204,7 +251,7 @@ fn available(raw: &serde_json::Value, source: &str, s: &State, p: Palette) -> El
         "Install"
     };
     let manifest = raw.clone();
-    let mut body = card(p).child(
+    let mut body = card(p).key(format!("library-offer-{source}-{id}")).child(
         row()
             .gap(10.)
             .center_y()
@@ -223,7 +270,7 @@ fn available(raw: &serde_json::Value, source: &str, s: &State, p: Palette) -> El
             ),
     );
     if let Some(author) = raw.get("author").and_then(|v| v.as_str()) {
-        body = body.child(hint(author, p));
+        body = body.child(hint(format!("{author} · {origin}"), p));
     }
     if let Some(description) = raw
         .get("description")
@@ -263,7 +310,7 @@ fn installed(id: &str, record: &Record, s: &State, p: Palette) -> El {
     } else {
         "Disabled"
     };
-    let mut body = card(p).child(
+    let mut body = card(p).key(format!("library-record-{id}")).child(
         row()
             .gap(10.)
             .center_y()
@@ -273,6 +320,27 @@ fn installed(id: &str, record: &Record, s: &State, p: Palette) -> El {
     );
     let mut buttons = row().gap(10.).flex_wrap();
     if record.installed {
+        if let Some(update) = s.library.online.update_for(id, record) {
+            buttons = buttons.child(
+                action(
+                    format!("library-update-{id}"),
+                    &format!("Review update · v{}", update.metadata.version),
+                    p,
+                    move |s, _| s.review_module(update.manifest.clone()),
+                )
+                .fill(p.tint)
+                .disabled(s.demo || s.library.pending),
+            );
+        }
+        if id == modules::VERSIONS_ID && s.versions_enabled() {
+            buttons = buttons.child(
+                action("library-open-versions", "Open Versions", p, |s, _| {
+                    s.open_versions()
+                })
+                .fill(p.tint)
+                .disabled(s.library.pending),
+            );
+        }
         let toggle_id = id.to_owned();
         let enabled = record.enabled;
         buttons = buttons.child(
@@ -347,13 +415,13 @@ pub(super) fn view(s: &State, p: Palette) -> El {
     let blocked = s.demo || !s.library.loaded || s.library.pending || s.settings.busy;
     let header = layout::header(
         "Library",
-        "Discover and manage your notebook's modules.",
+        "Discover and manage extensions for this notebook.",
         &icons::LIBRARY,
         row()
             .gap(8.)
             .center_y()
             .child(
-                action("library-add", "Add module…", p, |s, tx| {
+                action("library-add", "Import file…", p, |s, tx| {
                     s.library_import(false, tx)
                 })
                 .h(34.)
@@ -399,7 +467,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
             .fill(if s.library.tab == tab { p.tint } else { p.bg }),
         );
     }
-    body = body.child(tabs).child(
+    body = body.child(tabs).child(catalog_status(s, blocked, p)).child(
         row()
             .w_full()
             .min_w(0.)
@@ -417,8 +485,8 @@ pub(super) fn view(s: &State, p: Palette) -> El {
             .child(
                 text_input(&s.library.search, TextStyle::new(13., 400.))
                     .key("library-search")
-                    .label("Search modules")
-                    .placeholder("Search your modules…", p.faint)
+                    .label("Search extensions")
+                    .placeholder("Search extensions…", p.faint)
                     .single_line()
                     .grow(1.)
                     .min_w(0.)
@@ -447,13 +515,36 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         40
     };
     let mut total = 0;
-    let mut results = row().w_full().gap(16.).flex_wrap().items_start();
+    let mut results = row()
+        .key("library-results")
+        .w_full()
+        .gap(16.)
+        .flex_wrap()
+        .items_start();
     if s.library.loaded {
         match s.library.tab {
             Tab::Discover => {
-                let builtin = Catalog::built_in();
-                for catalog in std::iter::once(&builtin).chain(s.library.registry.catalogs.values())
-                {
+                let mut builtin = Catalog::built_in();
+                let remote = s.library.online.catalog.as_ref();
+                if let Some(remote) = remote {
+                    builtin
+                        .modules
+                        .retain(|local| !remote.modules.iter().any(|m| m["id"] == local["id"]));
+                }
+                let sources = remote
+                    .into_iter()
+                    .map(|c| (c, c.id.as_str(), "GitHub"))
+                    .chain(std::iter::once((&builtin, builtin.id.as_str(), "Bundled")))
+                    .chain(s.library.registry.catalogs.values().map(|c| {
+                        // A manually imported snapshot can have the public catalog ID.
+                        let key = if c.id == online::ID {
+                            "local:extensions"
+                        } else {
+                            c.id.as_str()
+                        };
+                        (c, key, "Local catalog")
+                    }));
+                for (catalog, key, origin) in sources {
                     for raw in &catalog.modules {
                         let text = format!(
                             "{} {}",
@@ -463,7 +554,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                         if text.to_lowercase().contains(&query) {
                             if total < limit {
                                 results = results.child(
-                                    available(raw, &catalog.id, s, p)
+                                    available(raw, key, origin, s, p)
                                         .w(310.)
                                         .grow(1.)
                                         .min_w(280.),
@@ -493,14 +584,14 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         }
     }
     body = body.child(if !s.library.loaded {
-        empty("Opening your library", "Your notebook's modules will appear here.", p)
+        empty("Opening your library", "Your extensions will appear here.", p)
     } else if total == 0 {
         let (title, description) = if !query.is_empty() {
-            ("No matching modules", "Try another name, or clear your search to see the full collection.")
+            ("No matching extensions", "Try another name, or clear your search to see the full collection.")
         } else { match s.library.tab {
-            Tab::Discover => ("Your library is ready", "No modules published yet. Import a local module or catalog to get started."),
-            Tab::Installed => ("No modules installed", "No installed modules. Discover additions or import a module when you're ready."),
-            Tab::Retained => ("No retained data", "No retained module data. Data kept after uninstalling a module will appear here."),
+            Tab::Discover => ("Your library is ready", "No extensions published yet. Import a local definition or catalog to get started."),
+            Tab::Installed => ("No extensions installed", "Choose an extension in Discover to install it."),
+            Tab::Retained => ("No retained data", "Data kept after uninstalling an extension will appear here."),
         }};
         empty(title, description, p)
     } else { results });
@@ -552,19 +643,29 @@ pub(super) fn review(s: &State, p: Palette) -> El {
                 .child(hint(&m.description, p)),
         );
     }
-    body = body
-        .child(hint(
-            if m.permissions.is_empty() {
-                "No permissions requested."
-            } else {
-                "Permission: private module storage."
-            },
-            p,
-        ))
-        .child(hint("Definition only. No external code will run.", p));
-    if s.library.registry.records.contains_key(&m.id) {
+    if m.id == modules::VERSIONS_ID {
+        if let Some(profile) = &m.configuration {
+            body = body.child(hint(format!("Includes {} suggested items and {} Cargo sources. Uses the Versions engine bundled with Folio.", profile.suggestions.len(), profile.cargo.len()), p));
+        }
+        body = body.child(hint("Opening Versions reads repository metadata in your chosen folder, the Sculta npm cache and the RSCode Homebrew installation.", p))
+            .child(hint("Saves your folder and selections in this notebook. Check GitHub sends only followed repository names to GitHub. No code is run or changed in your projects.", p));
+    } else {
+        body = body
+            .child(hint(
+                if m.permissions.is_empty() {
+                    "No permissions requested."
+                } else {
+                    "Requests private storage in this notebook."
+                },
+                p,
+            ))
+            .child(hint("Definition only. No external code will run.", p));
+    }
+    let previous = s.library.registry.records.get(&m.id);
+    let updating = previous.is_some_and(|r| r.installed && r.manifest["version"] != m.version);
+    if previous.is_some() {
         body = body.child(hint(
-            "Existing data is kept. The module will be disabled until you enable it.",
+            "Existing data is kept. Enable this extension again after installation.",
             p,
         ));
     }
@@ -572,16 +673,23 @@ pub(super) fn review(s: &State, p: Palette) -> El {
         body = body.child(hint(error, p).role("alert"));
     }
     super::workspace::dialog(
-        "Install module",
+        if updating {
+            "Update extension"
+        } else {
+            "Install extension"
+        },
         p,
         body.child(
             row()
                 .gap(10.)
                 .flex_wrap()
                 .child(
-                    action("library-confirm-install", "Install", p, |s, _| {
-                        s.install_reviewed_module()
-                    })
+                    action(
+                        "library-confirm-install",
+                        if updating { "Update" } else { "Install" },
+                        p,
+                        |s, _| s.install_reviewed_module(),
+                    )
                     .fill(p.tint)
                     .disabled(s.library.pending),
                 )
@@ -597,12 +705,12 @@ pub(super) fn review(s: &State, p: Palette) -> El {
 pub(super) fn confirm(s: &State, p: Palette) -> El {
     let purge = matches!(s.library.confirmation, Some(Confirmation::Purge(_)));
     let title = if purge {
-        "Delete module data?"
+        "Delete extension data?"
     } else {
-        "Uninstall module?"
+        "Uninstall extension?"
     };
     let text = if purge {
-        "Saved module data will be deleted. A recovery backup is kept."
+        "Saved extension data will be deleted. A recovery backup is kept."
     } else {
         "Saved data stays in your notebook. You can reinstall later."
     };

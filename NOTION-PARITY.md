@@ -19,7 +19,7 @@ iterations are recorded in the [changelog](CHANGELOG.md).
 | Appearance | Dark/light themes, persistent sidebar preferences, 105 symbols/eight colors and customizable shortcuts | Cross-device preferences |
 | Security | Optional encrypted Turso vault and PIN-protected eligible simple notes | Attachment encryption and independent security audit |
 | Application delivery | Apple Silicon `.app`, signed release protocol and guarded in-app bundle replacement | Developer ID/notarization; a reviewed published release is still required |
-| Modules | Library, local definitions/catalogs, reviewed lifecycle, private state and recovery | Functional modules, executable runtime, remote marketplace and data-migration handlers |
+| Modules | Library, GitHub catalog, Versions, local imports, individual updates, private state and recovery | External executable runtime, publisher signatures and data-migration handlers |
 
 The calendar, Kanban and notebook tree support cancellable dragging. Embedded
 views edit original records, and relation-filtered creation links new tasks to
@@ -54,7 +54,7 @@ Turso's native encryption remains experimental and attachments remain plaintext.
 - Indexed search and scalable notebook navigation.
 - Block columns, widget arrangement, gallery and timeline.
 - Richer formulas and explicit local automation capabilities.
-- Functional modules using the host boundaries already prepared.
+- Additional modules using the same lifecycle and private storage.
 - Sync/collaboration after defining conflict resolution and permissions.
 
 Notion reference material for readers comparing product concepts:

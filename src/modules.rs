@@ -1,11 +1,12 @@
-//! Versioned module lifecycle and private, opaque module state. V1 loads metadata only.
-//! No executable, shell command, URL or native library is run by this host.
+//! Versioned module lifecycle and private, opaque module state.
+//! Downloaded definitions can only configure runtimes compiled into Folio.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
 pub const API_VERSION: u32 = 1;
+pub const VERSIONS_ID: &str = "org.folio.versions";
 pub const MAX_MANIFEST: u64 = 32 * 1024;
 pub const MAX_CATALOG: u64 = 1024 * 1024;
 pub const MAX_MODULE_DATA: usize = 8 * 1024 * 1024;
@@ -32,6 +33,8 @@ pub struct Manifest {
     pub data_version: u32,
     #[serde(default)]
     pub permissions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configuration: Option<Box<folio_versions::Profile>>,
 }
 pub fn valid_id(id: &str) -> bool {
     (3..=128).contains(&id.len())
@@ -91,14 +94,43 @@ impl Manifest {
             self.format == 1 && self.api == API_VERSION,
             "Requires a different module API"
         );
-        ensure!(
-            self.runtime == "manifest",
-            "This runtime is not available in Folio yet"
-        );
-        ensure!(
-            self.permissions.iter().all(|p| p == "storage"),
-            "This module requires capabilities that are not available yet"
-        );
+        if self.id == VERSIONS_ID {
+            // Existing notebooks can still activate their exact pre-catalog definition.
+            static LEGACY: std::sync::OnceLock<Manifest> = std::sync::OnceLock::new();
+            let legacy = LEGACY.get_or_init(|| {
+                serde_json::from_str(include_str!("modules/versions_1_0.json"))
+                    .expect("valid legacy Versions definition")
+            });
+            if self.runtime == "versions" {
+                ensure!(
+                    self.name == legacy.name
+                        && self.author == legacy.author
+                        && self.permissions == legacy.permissions
+                        && self.data_version == legacy.data_version
+                        && semver::VersionReq::parse("^1.1.0")?
+                            .matches(&semver::Version::parse(&self.version)?),
+                    "Unsupported Versions definition or permissions"
+                );
+                self.configuration
+                    .as_ref()
+                    .context("Missing Versions configuration")?
+                    .validate()?;
+            } else {
+                ensure!(
+                    self == legacy,
+                    "This ID is reserved for the Versions module"
+                );
+            }
+        } else {
+            ensure!(
+                self.runtime == "manifest" && self.configuration.is_none(),
+                "This runtime is not available in Folio yet"
+            );
+            ensure!(
+                self.permissions.iter().all(|p| p == "storage"),
+                "This module requires capabilities that are not available yet"
+            );
+        }
         ensure!(
             semver::VersionReq::parse(&self.folio)?
                 .matches(&semver::Version::parse(crate::updates::VERSION)?),
@@ -162,8 +194,13 @@ impl Catalog {
         Ok(())
     }
     pub fn built_in() -> Self {
-        serde_json::from_str(include_str!("../module-library.json"))
-            .expect("valid built-in module catalog")
+        let mut catalog: Self = serde_json::from_str(include_str!("../module-library.json"))
+            .expect("valid built-in module catalog");
+        catalog.modules.push(
+            serde_json::from_str(folio_versions::DEFINITION)
+                .expect("valid bundled Versions module"),
+        );
+        catalog
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
