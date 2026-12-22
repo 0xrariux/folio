@@ -4,8 +4,8 @@ use rune::{Color, El, col, el, row};
 
 pub(super) fn action_color(glyph: &rune::Icon, p: Palette) -> Color {
     let (dark, light) = match glyph.name {
-        "folio-plus" => ([132, 197, 155], [43, 103, 63]),
-        "folio-trash" => ([239, 142, 147], [158, 57, 69]),
+        "folio-plus" => return p.success(),
+        "folio-trash" => return p.danger(),
         "folio-lock" | "folio-archive" => ([229, 182, 139], [130, 85, 29]),
         "folio-copy" | "folio-export" | "folio-arrow-up-right" => ([144, 185, 235], [54, 93, 137]),
         _ => return p.muted,
@@ -64,6 +64,25 @@ pub(super) fn action(
                 .a11y_hidden(),
         )
         .child(label(title, 12.0, p.muted).min_w(0.0).truncate())
+}
+
+pub(super) fn primary(
+    key: &str,
+    title: &str,
+    glyph: &'static rune::Icon,
+    p: Palette,
+    f: impl Fn(&mut State, &mut rune::Tx) + 'static,
+) -> El {
+    button(key, title, p, f)
+        .h(32.)
+        .px(12.)
+        .gap(6.)
+        .radius(7.)
+        .fill(p.accent)
+        .hover(p.accent.alpha(0.92))
+        .press(p.accent.alpha(0.84))
+        .child(rune::icon(glyph, 16.).color(p.bg).a11y_hidden())
+        .child(label(title, 12., p.bg).font(rune::TextStyle::new(12., 600.)))
 }
 
 pub(super) fn control(

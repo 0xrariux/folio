@@ -360,65 +360,93 @@ impl State {
             }
         }
     }
-    pub fn visible(&self, page: &Page) -> bool {
-        let scope = match self.filter {
-            Filter::All => !page.archived,
-            Filter::Favorites => !page.archived && page.favorite,
-            Filter::Archive => page.archived,
-        };
-        scope && page.matches(&self.search.text)
-    }
+    #[cfg(test)]
     pub fn sidebar_pages(&self) -> Vec<(&Page, usize)> {
-        let visible: Vec<_> = self
-            .pages
-            .iter()
-            .filter(|page| {
-                self.visible(page)
-                    && (self.filter == Filter::Archive
-                        || !self.search.text.trim().is_empty()
-                        || !self.legacy_overview(page))
-            })
-            .collect();
-        if !self.search.text.trim().is_empty() || self.filter != Filter::All {
-            return visible.into_iter().map(|p| (p, 0)).collect();
-        }
-        fn walk<'a>(
-            page: &'a Page,
-            visible: &[&'a Page],
-            depth: usize,
-            collapsed: &HashSet<String>,
-            visited: &mut HashSet<String>,
-            rows: &mut Vec<(&'a Page, usize)>,
-        ) {
-            if !visited.insert(page.id.clone()) {
-                return;
-            }
-            rows.push((page, depth));
-            if collapsed.contains(&page.id) {
-                return;
-            }
-            for child in visible
+        self.sidebar_rows()
+            .into_iter()
+            .map(|row| (&self.pages[row.index], row.depth))
+            .collect()
+    }
+
+    pub fn sidebar_rows(&self) -> Vec<SidebarRow> {
+        let query = self.search.text.trim();
+        if self.filter != Filter::All || !query.is_empty() {
+            return self
+                .pages
                 .iter()
-                .filter(|p| p.parent_id.as_deref() == Some(&page.id))
-            {
-                walk(child, visible, depth + 1, collapsed, visited, rows);
+                .enumerate()
+                .filter(|(_, page)| match self.filter {
+                    Filter::All => !page.archived,
+                    Filter::Favorites => !page.archived && page.favorite,
+                    Filter::Archive => page.archived,
+                })
+                .filter(|(_, page)| page.matches(query))
+                .map(|(index, _)| SidebarRow {
+                    index,
+                    depth: 0,
+                    has_children: false,
+                })
+                .collect();
+        }
+
+        // Rebuild from the current page order so moves, archives and restores cannot
+        // leave stale indices. Missing or archived parents promote children to roots.
+        let mut positions = HashMap::with_capacity(self.pages.len());
+        let mut visible = Vec::new();
+        for (index, page) in self.pages.iter().enumerate() {
+            if !page.archived && !self.legacy_overview(page) {
+                positions.insert(page.id.as_str(), index);
+                visible.push(index);
             }
         }
+        let mut children = vec![Vec::new(); self.pages.len()];
+        let mut roots = Vec::new();
+        for &index in &visible {
+            match self.pages[index]
+                .parent_id
+                .as_deref()
+                .and_then(|id| positions.get(id))
+            {
+                Some(&parent) => children[parent].push(index),
+                None => roots.push(index),
+            }
+        }
+        // Visit hidden descendants too. Only rootless cycles then need the fallback
+        // pass, and a collapsed branch can never leak back into the list as roots.
+        let mut seen = vec![false; self.pages.len()];
         let mut rows = Vec::new();
-        let mut visited = HashSet::new();
-        for page in &visible {
-            if !visible
-                .iter()
-                .any(|p| Some(&p.id) == page.parent_id.as_ref())
-            {
-                walk(page, &visible, 0, &self.collapsed, &mut visited, &mut rows);
+        let mut stack = Vec::new();
+        for root in roots.into_iter().chain(visible) {
+            if seen[root] {
+                continue;
             }
-        }
-        for page in &visible {
-            if self.has_ancestor_cycle(&page.id) {
-                walk(page, &visible, 0, &self.collapsed, &mut visited, &mut rows);
+            stack.push((root, 0, false));
+            while let Some((index, depth, hidden)) = stack.pop() {
+                if seen[index] {
+                    continue;
+                }
+                seen[index] = true;
+                let branch = &children[index];
+                if !hidden {
+                    rows.push(SidebarRow {
+                        index,
+                        depth,
+                        has_children: !branch.is_empty(),
+                    });
+                }
+                if !branch.is_empty() {
+                    let hide = hidden || self.collapsed.contains(&self.pages[index].id);
+                    stack.extend(branch.iter().rev().map(|&child| (child, depth + 1, hide)));
+                }
             }
         }
         rows
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct SidebarRow {
+    pub index: usize,
+    pub depth: usize,
+    pub has_children: bool,
 }

@@ -40,6 +40,20 @@ pub(super) struct Palette {
     pub tint: Color,
 }
 impl Palette {
+    fn success(self) -> Color {
+        if self.dark {
+            rgb(132, 197, 155)
+        } else {
+            rgb(43, 103, 63)
+        }
+    }
+    fn danger(self) -> Color {
+        if self.dark {
+            rgb(239, 142, 147)
+        } else {
+            rgb(158, 57, 69)
+        }
+    }
     fn text_selection(self) -> Color {
         self.accent.alpha(if self.dark { 0.44 } else { 0.28 })
     }
@@ -59,8 +73,8 @@ fn palette(dark: bool, dark_palette: DarkPalette) -> Palette {
             bg: rgb(27, 20, 18),
             sidebar: rgb(20, 15, 13),
             ink: rgb(244, 229, 205),
-            muted: rgb(190, 166, 148),
-            faint: rgb(157, 132, 115),
+            muted: rgb(200, 176, 156),
+            faint: rgb(178, 152, 134),
             line: rgb(68, 46, 37),
             accent: rgb(232, 158, 91),
             tint: rgb(67, 36, 26),
@@ -72,7 +86,7 @@ fn palette(dark: bool, dark_palette: DarkPalette) -> Palette {
             sidebar: rgb(40, 46, 57),
             ink: rgb(236, 239, 244),
             muted: rgb(216, 222, 233),
-            faint: rgb(156, 169, 191),
+            faint: rgb(174, 186, 202),
             line: rgb(67, 76, 94),
             accent: rgb(136, 192, 208),
             tint: rgb(59, 66, 82),
@@ -84,7 +98,7 @@ fn palette(dark: bool, dark_palette: DarkPalette) -> Palette {
             sidebar: rgb(24, 24, 37),
             ink: rgb(205, 214, 244),
             muted: rgb(186, 194, 222),
-            faint: rgb(147, 153, 178),
+            faint: rgb(161, 167, 193),
             line: rgb(69, 71, 90),
             accent: rgb(203, 166, 247),
             tint: rgb(49, 50, 68),
@@ -96,7 +110,7 @@ fn palette(dark: bool, dark_palette: DarkPalette) -> Palette {
             sidebar: rgb(22, 20, 31),
             ink: rgb(224, 222, 244),
             muted: rgb(181, 176, 204),
-            faint: rgb(144, 140, 170),
+            faint: rgb(160, 155, 181),
             line: rgb(64, 61, 82),
             accent: rgb(235, 188, 186),
             tint: rgb(38, 35, 58),
@@ -107,8 +121,8 @@ fn palette(dark: bool, dark_palette: DarkPalette) -> Palette {
             bg: rgb(40, 40, 40),
             sidebar: rgb(27, 27, 27),
             ink: rgb(221, 199, 161),
-            muted: rgb(189, 174, 147),
-            faint: rgb(168, 153, 132),
+            muted: rgb(201, 188, 160),
+            faint: rgb(184, 170, 143),
             line: rgb(80, 73, 69),
             accent: rgb(216, 166, 87),
             tint: rgb(51, 62, 52),
@@ -119,8 +133,8 @@ fn palette(dark: bool, dark_palette: DarkPalette) -> Palette {
             bg: rgb(29, 31, 30),
             sidebar: rgb(24, 26, 25),
             ink: rgb(232, 234, 228),
-            muted: rgb(163, 170, 160),
-            faint: rgb(130, 138, 126),
+            muted: rgb(182, 191, 178),
+            faint: rgb(159, 173, 154),
             line: rgb(53, 58, 53),
             accent: rgb(153, 189, 146),
             tint: rgb(42, 57, 44),
@@ -131,8 +145,8 @@ fn palette(dark: bool, dark_palette: DarkPalette) -> Palette {
             bg: rgb(253, 252, 249),
             sidebar: rgb(244, 244, 238),
             ink: rgb(43, 49, 42),
-            muted: rgb(105, 114, 101),
-            faint: rgb(131, 139, 126),
+            muted: rgb(79, 91, 77),
+            faint: rgb(95, 105, 91),
             line: rgb(226, 229, 219),
             accent: rgb(65, 101, 62),
             tint: rgb(230, 237, 222),
@@ -148,8 +162,8 @@ fn light_palette(choice: LightPalette) -> Palette {
         bg: rgb(255, 251, 238),
         sidebar: rgb(248, 240, 211),
         ink: rgb(64, 53, 38),
-        muted: rgb(117, 96, 68),
-        faint: rgb(141, 121, 83),
+        muted: rgb(101, 80, 52),
+        faint: rgb(114, 94, 65),
         line: rgb(231, 217, 177),
         accent: rgb(133, 90, 31),
         tint: rgb(243, 226, 169),
@@ -189,6 +203,77 @@ pub(super) fn action(
     button(key, title, p, f).child(label(title, 12.0, p.muted))
 }
 
+fn task_count(done: usize, total: usize) -> String {
+    format!(
+        "{done} of {total} task{} done",
+        if total == 1 { "" } else { "s" }
+    )
+}
+
+fn search_field(
+    key: &'static str,
+    title: &'static str,
+    value: &rune::TextEdit,
+    edit: fn(&mut State) -> &mut rune::TextEdit,
+    changed: fn(&mut State, &mut rune::Tx),
+    p: Palette,
+) -> El {
+    let clear = move |s: &mut State, tx: &mut rune::Tx| {
+        *edit(s) = rune::TextEdit::new("");
+        changed(s, tx);
+        tx.focus(key, false);
+    };
+    row()
+        .h(34.)
+        .pl(9.)
+        .pr(4.)
+        .gap(6.)
+        .center_y()
+        .radius(7.)
+        .fill(p.bg)
+        .border(1., p.line)
+        .focus_within_ring(1.5, 0., p.accent)
+        .child(rune::icon(&g::SEARCH, 16.).color(p.faint).a11y_hidden())
+        .child(
+            rune::text_input(value, TextStyle::new(12., 400.))
+                .key(key)
+                .label(title)
+                .single_line()
+                .grow(1.)
+                .min_w(0.)
+                .color(p.ink)
+                .caret(p.accent, p.text_selection())
+                .placeholder(format!("{title}…"), p.faint)
+                .on_edit(edit)
+                .on_input_change(changed)
+                .on_input_key(move |s: &mut State, event, tx| {
+                    if event.key == rune::Key::Escape && !edit(s).text.is_empty() {
+                        clear(s, tx);
+                        true
+                    } else {
+                        false
+                    }
+                }),
+        )
+        .children((!value.text.is_empty()).then(|| {
+            icons::control(format!("clear-{key}"), "Clear search", &g::CLOSE, p, clear)
+                .size(24., 24.)
+                .px(4.)
+                .help("Clear search · Esc")
+        }))
+}
+
+fn keycap(title: &str, p: Palette) -> El {
+    row()
+        .h(21.)
+        .px(6.)
+        .center()
+        .radius(5.)
+        .border(1., p.line)
+        .fill(p.bg)
+        .child(label(title, 11., p.muted))
+}
+
 fn footer_row(p: Palette) -> El {
     row()
         .w_full()
@@ -207,9 +292,8 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
     if state.settings.locked && !matches!(state.panel, crate::state::Panel::Settings) {
         return settings::locked(state, p);
     }
-    let page_width = cx
-        .layout_size("document-scroll")
-        .map_or(882.0, |size| (size[0] - 70.0).max(0.0));
+    let main_width = cx.window_width() - state.workspace.preferences.sidebar_width as f32 - 4.;
+    let page_width = (main_width - 70.).max(0.);
     let status = match &state.phase {
         Phase::Loading => "Opening notebook…",
         Phase::Failed(_) => "Cannot open notebook",
@@ -230,11 +314,7 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
         .min_w(0.0)
         .min_h(0.0)
         .child(if matches!(state.panel, crate::state::Panel::Settings) {
-            settings::view(
-                state,
-                p,
-                cx.layout_size("main").map_or(952., |size| size[0]),
-            )
+            settings::view(state, p, main_width)
         } else if matches!(state.panel, Panel::Versions) && state.versions_enabled() {
             versions::view(state, p)
         } else if matches!(
@@ -243,9 +323,9 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
         ) {
             library::view(state, p)
         } else if state.overview.open {
-            overview::view(state, p)
+            overview::view(state, p, main_width)
         } else {
-            page::view(state, p, page_width)
+            page::view(state, p, page_width, cx.window_height())
         });
     if let Some(error) = error {
         main = main.child(
@@ -296,7 +376,13 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
                 .color(p.accent)
                 .a11y_hidden(),
             )
-            .child(action("save-status", status, p, |s, _| s.retry()))
+            .child(
+                if state.pending.values().any(|entry| entry.error.is_some()) {
+                    action("save-status", status, p, |s, _| s.retry())
+                } else {
+                    label(status, 12., p.muted).key("save-status").px(6.)
+                },
+            )
             .child(el().grow(1.0))
             .child(label(
                 if matches!(state.panel, Panel::Settings) {
@@ -343,7 +429,7 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(sidebar::view(state, p))
+                .child(sidebar::view(state, p, cx.window_height()))
                 .child(
                     col()
                         .key("sidebar-resize")

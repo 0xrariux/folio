@@ -14,10 +14,12 @@ import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNE_PATCHES = {"naga", "parley_engine", "sctk-adwaita", "wgpu-hal", "winit"}
-RUNE_ACCESSKIT = {
-    "rune-accesskit-atspi-common", "rune-accesskit-macos", "rune-accesskit-unix",
-    "rune-accesskit-windows",
+RETIRED_RUNE_PATCHES = {"naga", "parley_engine", "sctk-adwaita", "wgpu-hal", "winit"}
+RUNE_COMPONENTS = {
+    "rune", "rune-kit", "rune-kit-core", "procwatch", "rune-host", "rune-window",
+    "rune-shell", "rune-devtools", "rune-a11y", "rune-runtime", "rune-runtime-a11y",
+    "rune-runtime-paint", "rune-layout", "rune-shape", "rune-text", "rune-render-core",
+    "rune-render-fx", "rune-gpu", "rune-wgsl", "rune-wgsl-gpu",
 }
 
 
@@ -30,28 +32,28 @@ def output(*args):
 
 
 def rune_checkout(metadata, manifest, pin):
-    """Resolve the exact Cargo source, including vendor overrides, before packaging."""
-    if not re.fullmatch(r"[0-9a-f]{40}", pin):
+    """Verify the Rune runtime and its resolved workspace crates before packaging."""
+    if not isinstance(pin, str) or not re.fullmatch(r"[0-9a-f]{40}", pin):
         raise ValueError("Rune requires a full reviewed Git revision")
     repository = "https://github.com/anomalyco/rune.git"
     patches = manifest.get("patch", {}).get("crates-io", {})
-    if missing := RUNE_PATCHES.difference(patches):
-        raise ValueError(f"Missing Rune vendor patches: {', '.join(sorted(missing))}")
-    specs = {name: manifest["dependencies"][name] for name in ["rune", "rune-kit"]}
-    specs.update(patches)
+    if obsolete := RETIRED_RUNE_PATCHES.intersection(patches):
+        raise ValueError(f"Obsolete Rune vendor patches: {', '.join(sorted(obsolete))}")
     expected = f"git+{repository}?rev={pin}#{pin}"
-    for name, spec in specs.items():
+    for name in ("rune", "rune-kit"):
+        spec = manifest.get("dependencies", {}).get(name)
         if not isinstance(spec, dict) or spec.get("git") != repository or spec.get("rev") != pin:
             raise ValueError(f"{name} differs from the reviewed Rune pin")
-    for name in sorted(specs.keys() | RUNE_ACCESSKIT):
-        packages = [package for package in metadata["packages"] if package["name"] == name]
-        if len(packages) != 1 or packages[0].get("source") != expected:
-            raise ValueError(f"{name} did not resolve from the reviewed Rune source")
+    resolved = {}
     for package in metadata["packages"]:
-        if package["name"].startswith("rune-") and package.get("source") != expected:
-            raise ValueError(f"{package['name']} did not resolve from the reviewed Rune source")
-    package = next(p for p in metadata["packages"] if p["name"] == "rune")
-    return Path(package["manifest_path"]).parents[2]
+        name = package["name"]
+        if name in RUNE_COMPONENTS or name.startswith("rune-"):
+            if name in resolved or package.get("source") != expected:
+                raise ValueError(f"{name} did not resolve from the reviewed Rune source")
+            resolved[name] = package
+    if missing := RUNE_COMPONENTS.difference(resolved):
+        raise ValueError(f"Missing Rune components: {', '.join(sorted(missing))}")
+    return Path(resolved["rune"]["manifest_path"]).parents[2]
 
 
 def main():

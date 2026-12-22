@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="168" viewBox="0 0 1200 168">
+  <defs>
+    <linearGradient id="sunset" x2="0" y2="1">
+      <stop stop-color="#e48c72"/><stop offset=".63" stop-color="#ffce89"/><stop offset="1" stop-color="#efd99c"/>
+    </linearGradient>
+    <linearGradient id="sand" x2="0" y2="1"><stop stop-color="#efa765"/><stop offset="1" stop-color="#d06742"/></linearGradient>
+  </defs>
+  <path fill="url(#sunset)" d="M0 0H1200V168H0Z"/>
+  <circle cx="537" cy="80" r="52" fill="#ffdf92" opacity=".58"/>
+  <circle cx="537" cy="80" r="41" fill="#fff1bd"/>
+  <path fill="#ffe8b6" opacity=".6" d="M73 40Q190 34 202 37Q224 28 297 39ZM343 68Q386 62 446 63L528 68ZM583 48Q680 41 726 46L790 50Z"/>
+  <path fill="#d28761" d="M0 50 345 94 422 81 505 105 534 102 579 88 621 81 634 70 645 68 648 60 675 59 679 69 699 75 729 96 1200 63V148H0Z"/>
+  <path fill="#b55b49" d="M0 64 233 86 283 64 297 63 308 40 315 40 316 33 338 32 341 42 356 44 367 71 417 98 482 111H647L703 103 733 88 748 83 762 42 778 40 780 30 840 29 845 40 854 43 864 73 898 91 1200 46V155H0Z"/>
+  <path fill="#85414a" d="M318 32H338L341 42 356 44 367 71 417 98 339 79 331 59ZM784 30 840 29 845 40 854 43 864 73 898 91 871 102 827 88 808 58 803 75 789 69Z"/>
+  <path fill="url(#sand)" d="M0 74Q136 57 317 98Q423 126 561 113Q649 100 772 108T1200 53V168H0Z"/>
+  <path fill="#c15c3e" d="M0 62Q168 62 309 110Q391 138 630 128Q906 113 1200 148V168H0Z"/>
+  <path fill="#983f3a" d="M0 92Q160 82 308 132Q454 177 677 141Q793 120 957 94Q1063 73 1200 66V168H0Z"/>
+  <path fill="#e48548" d="M477 156Q586 151 671 138Q876 94 989 90Q857 126 885 168H610Z"/>
+  <path fill="#652e38" d="M0 81Q104 99 223 125Q289 138 431 141Q544 144 660 168H0ZM800 168Q926 134 995 130T1200 84V168Z"/>
+  <path stroke="#502638" fill="none" stroke-width="8" stroke-linecap="round" d="M252 138V68M252 114Q232 115 232 100V87M252 98Q269 98 269 87V80M952 147V89M952 123Q967 123 967 114V103M952 115Q941 115 941 108V101"/>
+  <path fill="none" stroke="#743e40" stroke-width="2" stroke-linecap="round" d="M594 33q7 0 10 5q3 -6 10 -7M616 46q5 0 8 4q2 -5 7 -6M635 31q4 0 7 3q2 -4 7 -4"/>
+</svg>

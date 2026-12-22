@@ -20,8 +20,9 @@ cargo run --locked
 ```
 
 `rust-toolchain.toml` selects Rust 1.100.1. `Cargo.lock` resolves published
-libraries, including Turso 0.8.4. Cargo downloads Rune and its vendor patches at the full Git SHA recorded in
-`Cargo.toml` and `folio-update.json`; it does not use a neighboring Rune checkout.
+libraries, including Turso 0.8.4. Cargo downloads Rune and Rune Kit at the full
+Git SHA recorded in `Cargo.toml` and `folio-update.json`. Folio builds
+independently of any neighboring Rune checkout.
 The first compilation can take several minutes.
 
 To build a native application:
@@ -67,8 +68,11 @@ the menu remains accessible even with all shortcuts hidden. The layout, sidebar
 width, chosen theme and last page are saved with the notebook.
 
 Click the page icon to choose from 105 symbols and eight colors. Reset returns to
-the theme color. Existing emoji identifiers remain readable. Cover selection
-cycles through three colors and then removes the cover. Dark is the initial theme.
+the theme color. Existing emoji identifiers remain readable. The picture button
+next to the star cycles through the alpine lake, lighthouse and desert, then
+removes the cover. Existing cover choices keep their position in this cycle.
+The progress bar under a note title counts completed leaf tasks, including
+those inside folded sections. Dark is the initial theme.
 See [icons](../assets/icons/README.md) and [logo sources](../assets/brand/README.md).
 
 ## Writing and organizing blocks
@@ -203,8 +207,9 @@ cycles and division by zero display an error. CSV exports include computed value
 
 **Overview** is a built-in shortcut view; opening it never creates a page.
 It summarizes notes, leaf tasks, completion, and bullet/numbered list items,
-including folded content. Search or filter tasks, then click an item to open its
-source. Archived and PIN-protected content is excluded. Database summaries appear
+including folded content. Wide windows show tasks and lists alongside databases
+and notes. Search or filter tasks, then click an item to open its source.
+Archived and PIN-protected content is excluded. Database summaries appear
 separately when databases exist. Empty legacy auto-created Overview pages are
 hidden from the regular tree, retained in storage, and available through sidebar search.
 
@@ -226,7 +231,13 @@ or create one with that date. Date cells and due dates use native Rune pickers.
 
 ## Links, search and media
 
-Command-K searches pages and commands with keyboard navigation. Unicode matching
+The sidebar search filters the current page list. Click the **⌘K** button next
+to the Folio logo or press Command-K to search pages and commands together.
+Use the arrow keys to select a result, Enter to open it and Escape to close the
+palette. The sidebar, Overview, Library and database search fields also support
+Escape or the clear button to remove a query without changing the other filters.
+
+Unicode matching
 supports case and width folding; `reunion` finds `Réunion`, while an accented
 query keeps that accent as a requirement. The palette highlights original title
 ranges. Name uniqueness and sorting have separate rules.

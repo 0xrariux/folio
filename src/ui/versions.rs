@@ -1,18 +1,40 @@
-use super::{Palette, action, label, management as layout};
+use super::{Palette, action, button, label, management as layout};
 use crate::{
     state::State,
     versions::{
         Change, Inventory, Item, Tab, Usage, Versions,
-        github::{Kind, Status, revision},
+        github::{Kind, Remote, Status, revision},
         prompt,
     },
 };
 use folio::icons;
 use rune::{El, TextStyle, col, row};
+use rune_kit::{Kit, Loader, PaletteSeed};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn hint(value: impl Into<String>, p: Palette) -> El {
     label(value, 12., p.muted).w_full().wrap()
+}
+
+fn activity_button(key: &str, title: &str, busy: bool, p: Palette, run: fn(&mut State)) -> El {
+    button(key, title, p, move |s, _| run(s))
+        .min_w(106.)
+        .gap(6.)
+        .children(busy.then(|| {
+            let kit = Kit::from_palette(PaletteSeed {
+                bg: p.bg,
+                fg: p.ink,
+                accent: p.accent,
+            });
+            Loader::new()
+                .size(15.)
+                .color(p.accent)
+                .period(0.7)
+                .build(&kit)
+                .key(format!("{key}-loader"))
+                .label(title)
+        }))
+        .child(label(title, 12., if busy { p.ink } else { p.muted }))
 }
 
 fn short(value: &str) -> &str {
@@ -100,6 +122,55 @@ fn by_project(v: &Versions, p: Palette) -> El {
     body
 }
 
+// A dependency is selected once, independently of the projects that use it.
+// Keep the full set of named usages for the separate Changes by project view.
+fn tracking_rows<'a>(item: &'a Item, project: bool, v: &Versions) -> Vec<&'a Usage> {
+    if project {
+        return item.uses.iter().collect();
+    }
+    let mut versions = BTreeMap::new();
+    for usage in &item.uses {
+        let remote = v.results.get(&usage.source).and_then(|r| r.as_ref().ok());
+        let local = usage.local(remote);
+        let version = semver::Version::parse(local.trim_start_matches('v')).ok();
+        let key = (&usage.source, std::cmp::Reverse(version), local);
+        if usage.detail == "Local checkout" {
+            versions.insert(key, usage);
+        } else {
+            versions.entry(key).or_insert(usage);
+        }
+    }
+    versions.into_values().collect()
+}
+
+fn comparison_prompt(name: &str, project: bool, usage: &Usage, remote: &Remote) -> String {
+    // A shared version may come from several repositories. Avoid targeting the
+    // first one arbitrarily when copying from the dependency summary.
+    let summary;
+    let usage = if project {
+        usage
+    } else {
+        summary = Usage {
+            source: usage.source.clone(),
+            project: name.into(),
+            detail: if usage.detail == "Local checkout" {
+                usage.detail.clone()
+            } else {
+                usage.source.slug.clone()
+            },
+            version: usage.version.clone(),
+            revision: usage.revision.clone(),
+        };
+        &summary
+    };
+    prompt(std::iter::once(Change {
+        name,
+        usage,
+        remote,
+        project,
+    }))
+}
+
 fn comparison(
     key: String,
     name: &str,
@@ -111,17 +182,19 @@ fn comparison(
     let result = v.results.get(&usage.source);
     let remote = result.and_then(|r| r.as_ref().ok());
     let local = usage.local(remote);
-    let mut details = col()
-        .min_w(0.)
-        .grow(1.)
-        .gap(5.)
-        .child(
-            label(&usage.project, 13., p.ink)
-                .font(TextStyle::new(13., 550.))
-                .w_full()
-                .wrap(),
-        )
-        .child(hint(&usage.detail, p));
+    let mut details = col().min_w(0.).grow(1.).gap(5.);
+    if project {
+        details = details
+            .child(
+                label(&usage.project, 13., p.ink)
+                    .font(TextStyle::new(13., 550.))
+                    .w_full()
+                    .wrap(),
+            )
+            .child(hint(&usage.detail, p));
+    } else if usage.detail == "Local checkout" {
+        details = details.child(hint(&usage.detail, p));
+    }
     let mut versions = row()
         .min_w(0.)
         .gap(6.)
@@ -157,12 +230,7 @@ fn comparison(
             );
             controls = controls.child(layout::badge(title, status.actionable(), p));
             if status.actionable() {
-                let text = prompt(std::iter::once(Change {
-                    name,
-                    usage,
-                    remote,
-                    project,
-                }));
+                let text = comparison_prompt(name, project, usage, remote);
                 controls = controls.child(copy_prompt(format!("{key}-prompt"), text, p));
             }
         }
@@ -182,7 +250,7 @@ fn comparison(
             ));
         }
     }
-    row()
+    let line = row()
         .key(key)
         .w_full()
         .min_w(0.)
@@ -190,10 +258,12 @@ fn comparison(
         .gap(12.)
         .center_y()
         .flex_wrap()
-        .border_sides([1., 0., 0., 0.], p.line)
-        .child(details.w(155.))
-        .child(versions)
-        .child(controls)
+        .border_sides([1., 0., 0., 0.], p.line);
+    if project {
+        line.child(details.w(155.)).child(versions).child(controls)
+    } else {
+        line.child(versions).child(details).child(controls)
+    }
 }
 
 fn item_card(id: &str, item: &Item, s: &State, p: Palette) -> El {
@@ -218,10 +288,8 @@ fn item_card(id: &str, item: &Item, s: &State, p: Palette) -> El {
             p,
         ))
         .child(rune::el().grow(1.));
-    if v.tab != Tab::Tracking {
-        heading = heading.child(decision(id, "Track", Tab::Tracking, s, p).fill(p.tint));
-    }
     if v.tab == Tab::Suggestions {
+        heading = heading.child(decision(id, "Track", Tab::Tracking, s, p).fill(p.tint));
         heading = heading.child(decision(id, "Ignore", Tab::Ignored, s, p));
     } else {
         heading = heading.child(decision(
@@ -242,7 +310,7 @@ fn item_card(id: &str, item: &Item, s: &State, p: Palette) -> El {
         .child(heading);
     if v.tab == Tab::Tracking {
         let mut previous = None;
-        for (index, usage) in item.uses.iter().enumerate() {
+        for (index, usage) in tracking_rows(item, project, v).into_iter().enumerate() {
             if previous != Some(&usage.source) {
                 card = card.child(hint(format!("github.com/{}", usage.source.slug), p));
                 previous = Some(&usage.source);
@@ -311,9 +379,11 @@ fn listing(s: &State, inventory: &Inventory, p: Palette) -> El {
                 format!("versions-tab-{key}"),
                 &format!("{title}  {n}"),
                 p,
-                move |s, _| {
+                move |s, tx| {
                     s.library.versions.tab = tab;
                     s.library.versions.by_project = false;
+                    tx.scroll_to_y("versions-page-scroll", 0.);
+                    tx.instant();
                 },
             )
             .checked(!grouped && v.tab == tab)
@@ -331,8 +401,10 @@ fn listing(s: &State, inventory: &Inventory, p: Palette) -> El {
                 "versions-tab-changes",
                 &format!("Changes by project  {changes}"),
                 p,
-                |s, _| {
+                |s, tx| {
                     s.library.versions.by_project = true;
+                    tx.scroll_to_y("versions-page-scroll", 0.);
+                    tx.instant();
                 },
             )
             .checked(grouped)
@@ -445,15 +517,16 @@ pub(super) fn view(s: &State, p: Palette) -> El {
             .gap(8.)
             .center_y()
             .child(
-                action(
+                activity_button(
                     "versions-check",
                     if v.check.is_busy() {
                         "Checking…"
                     } else {
                         "Check GitHub"
                     },
+                    v.check.is_busy(),
                     p,
-                    |s, _| s.check_versions(),
+                    State::check_versions,
                 )
                 .fill(p.tint)
                 .h(34.)
@@ -489,15 +562,16 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 .disabled(blocked),
             )
             .child(
-                action(
+                activity_button(
                     "versions-scan",
                     if v.scan.is_busy() {
                         "Scanning…"
                     } else {
                         "Scan again"
                     },
+                    v.show_scan_icon(),
                     p,
-                    |s, _| s.scan_versions(),
+                    State::scan_versions,
                 )
                 .border(1., p.line)
                 .disabled(blocked),

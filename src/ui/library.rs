@@ -7,7 +7,7 @@ use folio::{
     icons,
     modules::{self, Action, Candidate, Catalog, Record},
 };
-use rune::{Align, El, ScrollSpec, TextStyle, col, el, row, text_input};
+use rune::{Align, El, ScrollSpec, TextStyle, col, el, row};
 fn hint(message: impl Into<String>, p: Palette) -> El {
     label(message, 12., p.muted).w_full().wrap()
 }
@@ -468,34 +468,16 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         );
     }
     body = body.child(tabs).child(catalog_status(s, blocked, p)).child(
-        row()
-            .w_full()
-            .min_w(0.)
-            .px(12.)
-            .gap(9.)
-            .center_y()
-            .radius(9.)
-            .border(1., p.line)
-            .fill(p.bg)
-            .child(
-                rune::icon(&icons::controls::SEARCH, 17.)
-                    .color(p.faint)
-                    .a11y_hidden(),
-            )
-            .child(
-                text_input(&s.library.search, TextStyle::new(13., 400.))
-                    .key("library-search")
-                    .label("Search extensions")
-                    .placeholder("Search extensions…", p.faint)
-                    .single_line()
-                    .grow(1.)
-                    .min_w(0.)
-                    .h(42.)
-                    .py(10.)
-                    .color(p.ink)
-                    .caret(p.accent, p.tint)
-                    .on_edit(|s: &mut State| &mut s.library.search),
-            ),
+        super::search_field(
+            "library-search",
+            "Search extensions",
+            &s.library.search,
+            |s| &mut s.library.search,
+            |s, _| s.library.visible_limit = 0,
+            p,
+        )
+        .w_full()
+        .h(40.),
     );
     if let Some(error) = &s.library.error {
         body = body.child(

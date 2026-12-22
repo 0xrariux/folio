@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="168" viewBox="0 0 1200 168">
+  <defs>
+    <linearGradient id="twilight" x2="0" y2="1">
+      <stop stop-color="#324571"/><stop offset=".68" stop-color="#c5abc1"/><stop offset="1" stop-color="#ffcd9d"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#829ab5"/><stop offset="1" stop-color="#2a527b"/>
+    </linearGradient>
+    <linearGradient id="beam"><stop stop-color="#ffe4a3"/><stop offset="1" stop-color="#f9d99a" stop-opacity="0"/></linearGradient>
+  </defs>
+  <path fill="url(#twilight)" d="M0 0H1200V132H0Z"/>
+  <circle cx="722" cy="72" r="27" fill="#fcf2dc"/>
+  <path stroke="#fff1d2" stroke-linecap="round" stroke-width="2.4" d="M272 39h.1M396 49h.1M563 25h.1M652 51h.1M818 22h.1M881 45h.1M906 17h.1M1057 61h.1M176 24h.1M319 66h.1M769 33h.1"/>
+  <path fill="#eee2e1" opacity=".45" d="M124 53 302 51Q338 41 387 52L445 55ZM568 81Q632 74 656 76Q695 73 727 81ZM749 63Q781 60 817 61Q852 53 900 61L1022 64Z"/>
+  <path fill="#656991" d="M0 62 258 104 430 94 599 111H774L908 89 955 96 1032 72 1200 51V124H0Z"/>
+  <path fill="#424f79" d="M765 114 864 103 899 91 955 89 992 63 1087 53 1200 27V126Z"/>
+  <path fill="url(#sea)" d="M0 112H1200V168H0Z"/>
+  <path fill="#ffe5c7" opacity=".85" d="M688 113H761L714 115 748 117H680L721 115ZM688 121H744L704 123ZM696 126H769L735 128ZM654 135H739L698 137ZM707 142H793L727 144ZM699 151H738L672 153Z"/>
+  <path fill="#acc0d7" d="M444 126H554L490 129ZM507 119H661L592 121ZM828 123H971L899 126ZM540 147H647L606 149ZM825 140H922L879 142ZM411 160H536L455 162Z"/>
+  <path fill="#273961" d="M0 11 123 61 231 78 271 89 298 85 367 102 421 90 470 89 502 95 516 110 552 120 555 125 592 132 378 134 347 154 0 162Z"/>
+  <path fill="#e1d6cc" d="M440 94 448 50H463L471 94Z"/>
+  <path fill="#b55548" d="M444 74 446 63H465L467 74ZM417 83 430 75 443 83Z"/>
+  <path fill="#233257" d="M448 50V39L456 32 464 39V50H468V54H444V50ZM446 94 452 54H447L439 94Z"/>
+  <path fill="#fff1b7" d="M450 41H462V49H450ZM421 83H440V92H421Z"/>
+  <path fill="url(#beam)" d="M462 41 684 10V84L462 49Z" opacity=".5"/>
+  <path fill="#172647" d="M0 74 79 72 92 83 159 88 196 123 252 126 311 148 331 147 386 168H0ZM882 168 946 135 982 133 1023 94 1100 91 1149 56 1200 49V168Z"/>
+  <path fill="#2b4267" d="M805 156 854 140 879 153ZM581 145 604 136 620 145ZM366 101 423 91 451 90 408 96Z"/>
+</svg>

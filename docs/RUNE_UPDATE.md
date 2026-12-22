@@ -1,3 +1,71 @@
+# Dependency upgrade — December 22, 2026
+
+Folio pins Rune and Rune Kit to **`45b360cafadc85dfea7727e9eb6ed7bcc23b887c`**.
+The [comparison with `d8fa14d8`](https://github.com/anomalyco/rune/compare/d8fa14d856e0c63d27d8026d5c2107f3e09ae461...45b360cafadc85dfea7727e9eb6ed7bcc23b887c)
+covers 1,643 commits on `dev`. All 61 Rune packages in `Cargo.lock` use this revision.
+
+Rune [split its renderer](https://github.com/anomalyco/rune/blob/45b360cafadc85dfea7727e9eb6ed7bcc23b887c/changelog/unreleased/2026-12-17-w0-7d-w2-e2-split-rune-render.md)
+into `rune-render-core` and `rune-render-fx`. Packaging checks both crates,
+`rune-runtime-paint`, `rune-wgsl-gpu`, `rune-shell` and `rune-devtools` against
+the same Git revision. A regression test compares the required components
+with Folio's lockfile so a future rename is caught before packaging.
+
+Rune's [HTML parser fix](https://github.com/anomalyco/rune/blob/45b360cafadc85dfea7727e9eb6ed7bcc23b887c/changelog/unreleased/2026-12-18-rune-edit-self-closing-html.md)
+keeps styles on a pasted divider from carrying over to later text. A Folio
+test pastes a styled divider into the middle of a note and checks that the
+first block keeps its italics and the following block stays plain.
+
+The lockfile updates Tokio from 1.54.2 to 1.55.0 and libc from 0.2.191 to
+0.2.192, along with eight indirect dependencies. Rust 1.100.1, Turso 0.8.4,
+Versions 1.1.0 and the storage contract are unchanged.
+
+Validation on Apple Silicon macOS included the following checks.
+
+- All-target tests passed 212 cases. The public catalog test passed separately.
+  The remaining two ignored tests are the crash subprocess and fixture producer.
+  All 13 Python tests, formatting, Clippy and checks with and without `tooling` passed.
+- Metal validation reported no errors while rendering a resized table, a block
+  drag, Appearance at the minimum window size and a Retina workspace.
+- The development bundle passed 27 storage and module tests in the release
+  profile. Its local signature, Rune revision, minimum macOS version and storage
+  contract were verified. The debug linker still warns about `__eh_frame` size.
+  The optimized build produced no linker warning.
+
+# Dependency upgrade — December 17, 2026
+
+Folio pinned Rune and Rune Kit to **`d8fa14d856e0c63d27d8026d5c2107f3e09ae461`**.
+The [comparison with `393239ad`](https://github.com/anomalyco/rune/compare/393239ad3ca3c73b8a6a6b6668470757b31786b2...d8fa14d856e0c63d27d8026d5c2107f3e09ae461)
+covers 1,617 commits on Rune's development branch. The published Folio 0.18.0
+build still uses the previous revision. The final commit changes the optional
+AVIF decoder, which Folio leaves disabled.
+
+| Upstream change | Folio adaptation |
+|---|---|
+| [Native windows](https://github.com/anomalyco/rune/blob/d8fa14d856e0c63d27d8026d5c2107f3e09ae461/changelog/unreleased/2026-12-15-retire-vendor-winit.md) and [text layout](https://github.com/anomalyco/rune/blob/d8fa14d856e0c63d27d8026d5c2107f3e09ae461/changelog/unreleased/2026-12-16-retire-parley-engine-and-simp3.md) | Remove the `winit`, `sctk-adwaita` and `parley_engine` overrides. Check the window and text crates during packaging. |
+| [Direct GPU backends](https://github.com/anomalyco/rune/blob/d8fa14d856e0c63d27d8026d5c2107f3e09ae461/changelog/unreleased/2026-12-16-m2-g2-zero-vendor-retire-wgpu-naga.md) | Remove the remaining `naga` and `wgpu-hal` overrides. Rune now uses Metal directly on macOS. |
+| [Native accessibility tree](https://github.com/anomalyco/rune/blob/d8fa14d856e0c63d27d8026d5c2107f3e09ae461/changelog/unreleased/2026-12-15-purge-accesskit-and-simp5.md) | Require `rune-a11y` and `rune-runtime-a11y` in place of the old AccessKit adapters. |
+
+All 57 packages from the Rune workspace resolve to the same Git revision.
+The lockfile contains 419 packages across all targets, down from 681. The
+refresh includes 15 compatible indirect upgrades. `crypto-common` 0.1.7
+requires exactly `generic-array` 0.14.7. All 17 direct registry dependencies
+already resolved to their latest stable versions at review time. Rust 1.100.1,
+Turso 0.8.4, the Versions 1.1.0 engine and the storage contract are unchanged.
+
+Validation on Apple Silicon macOS included the following checks.
+
+- All-target tests passed 211 cases. The public catalog test passed separately.
+  The other two ignored cases are the crash subprocess and fixture producer.
+  The 12 Python tests, formatting, Clippy with warnings denied and the
+  all-target check with `tooling` enabled passed.
+- A Retina render with the Mocha palette and 11 changes placed the icon,
+  Versions label and count on the same vertical center at sidebar widths of
+  248 and 180 points. All six tracked sources responded.
+- The optimized build passed 27 storage and module tests. Its local code
+  signature, embedded revision, macOS 13 minimum and storage contract were
+  verified. The debug linker warned about `__eh_frame` size. The optimized
+  build produced no linker warning.
+
 # Dependency upgrade — December 13, 2026
 
 Folio 0.17.0 pins Rune and Rune Kit to
@@ -440,8 +508,8 @@ no adaptation in Folio's current uses. All macOS project targets compiled.
 
    These include the runtime, sidebar, search and sorting, not just table cells
    or GPU time. Build profile and font caches affect timings; no before/after
-   performance claim is made. Sidebar ancestor traversal and editable-block
-   virtualization remain future work with explicit offscreen selection/drag targets.
+   performance claim is made for this historical run. See the later measurements
+   below for the indexed sidebar and updated editor.
 
    ```sh
    cargo test --bin folio --locked --offline measure_large_views -- --nocapture --test-threads=1
@@ -456,6 +524,45 @@ no adaptation in Folio's current uses. All macOS project targets compiled.
 Optional `pretty_wrap` does not change all paragraphs automatically. `Cx::zoom`
 is available for future accessibility settings; it is separate from window or
 column resizing.
+
+## Notebook and interface performance review
+
+The sidebar now builds a parent index once per view and traverses it iteratively.
+Long page lists, Kanban columns and dashboard detail rows materialize near the
+viewport. Table and dashboard actions keep stable record IDs through sorting
+and filtering. Editable blocks remain mounted to preserve text selection and
+keyboard focus. Drag overlays mount only while a handle is pressed. A drop uses
+the last presented block geometry even when the press and release arrive in
+the same frame.
+
+The table below compares the workspace immediately after the Rune dependency
+update with the subsequent UI changes. Both builds used Rune `45b360ca`, the
+same dependency lockfile, a 1200 × 820 window at 1× and the same synthetic data.
+Times are medians of eight paired runs in the debug test profile on Apple
+Silicon. Each build had a warm-up run. The order alternated between pairs.
+Each run started a fresh test process and measured the scenes in the order
+shown. The first scene includes runtime initialization.
+
+| Scene | First frame before | First frame after | Theme change before | Theme change after |
+|---|---:|---:|---:|---:|
+| 1,000 records | 69.7 ms | 65.6 ms | 17.1 ms | 14.4 ms |
+| 10,000 records | 439.6 ms | 48.8 ms | 215.5 ms | 21.1 ms |
+| 500 editable blocks | 209.5 ms | 172.1 ms | 91.1 ms | 78.2 ms |
+
+The two table scenarios keep the database collapsed in the sidebar and mount
+14 rows per table. The timed interval covers Rune runtime creation and the first frame,
+then a theme change and one frame. It excludes data setup, disk I/O and GPU
+presentation. These measurements do not predict packaged-app launch times.
+
+To run the same workload in a checkout, use
+
+```sh
+cargo test --locked --bin folio rune_update_tests::measure_large_views -- --exact --nocapture --test-threads=1
+```
+
+Tests in `src/rune_update_tests.rs` also exercise expanded sidebar navigation,
+distant Kanban cards and dashboard rows, clearing searches, and the 920 × 620
+window with sidebar widths of 180, 248 and 360 points.
 
 ## Historical validation
 

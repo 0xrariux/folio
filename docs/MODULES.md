@@ -10,20 +10,27 @@ lifecycle management. Neither runtime executes downloaded code.
 ## Versions
 
 1. In **Library → Discover**, choose **Install** for Versions and review its access.
-   Open **Installed**, enable Versions and choose **Open Versions**. The sidebar
-   shortcut is available whenever the module is active.
+   Open **Installed**, enable Versions and choose **Open Versions**. Active
+   extension pages appear under **Extensions** in the sidebar. Use **+** in
+   this section to browse the catalog.
 2. The first visit in a session starts a local scan. The default folder is
    `~/Developer/repos`. Use **Choose folder…** to select another parent directory
    or **Scan again** to refresh the local inventory without contacting GitHub.
+   A rotating indicator shows the scan in progress. The previous list stays
+   visible while Folio scans the same folder again.
 3. Review the project names, local versions and GitHub sources. **Track** accepts a
    suggestion. **Ignore** moves it to **Ignored**. Restore a suggestion there or
    use **Stop tracking** under **Tracking**. The suggested watchlist offers a
    single confirmation for the detected Rust, Turso DB Local, Rune, Miden, Sculta
    and RSCode entries. Other projects and Git dependencies remain independent.
-4. **Check GitHub** rereads the local files and checks only followed sources.
-   **Tracking** shows the result for each local use. Select a release, tag or
-   commit to inspect it on GitHub. **Changes by project** groups newer versions
-   and differing commits into one prompt per project. **Copy prompt** places the
+4. **Tracking** lists only the projects and dependencies you accepted in
+   **Suggestions**. A shared dependency shows each distinct local version
+   once per source. Tracking a dependency leaves its consuming projects
+   unselected.
+5. **Check GitHub** rereads the local files and checks only followed sources.
+   Select a release, tag or commit to inspect it on GitHub. **Changes by project**
+   identifies the repositories affected by a tracked dependency and groups
+   the differences into one prompt per project. **Copy prompt** places the
    text on your clipboard for review. Folio never applies the prompt, changes a
    checkout, invokes a package manager or posts an issue.
 

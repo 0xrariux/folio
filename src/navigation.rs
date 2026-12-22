@@ -166,21 +166,6 @@ impl State {
         result.reverse();
         result
     }
-    pub fn has_ancestor_cycle(&self, id: &str) -> bool {
-        let mut seen = HashSet::new();
-        let mut current = Some(id);
-        while let Some(id) = current {
-            if !seen.insert(id) {
-                return true;
-            }
-            current = self
-                .pages
-                .iter()
-                .find(|p| p.id == id)
-                .and_then(|p| p.parent_id.as_deref());
-        }
-        false
-    }
     pub fn can_move_to(&self, target: &str) -> bool {
         self.selected.as_deref() != Some(target)
             && !self

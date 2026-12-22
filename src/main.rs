@@ -60,7 +60,7 @@ fn poll(state: &mut State, _: f64, tx: &mut Tx) -> bool {
     let mut changed = poll_updates(state, events, tx);
     changed |= state.poll_settings(tx);
     changed |= state.poll_library();
-    changed |= state.poll_versions();
+    changed |= state.poll_versions(tx);
     if !state.demo
         && ((matches!(state.phase, state::Phase::Ready)
             && state.workspace.preferences_loaded

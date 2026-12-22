@@ -1,6 +1,6 @@
 use super::{Palette, action, icons, label, panels::icon_item};
 use crate::{
-    command_palette::{Form, Mode},
+    command_palette::{Action, Form, Mode},
     state::{Panel, State},
 };
 use folio::icons::controls as g;
@@ -141,6 +141,24 @@ pub(super) fn busy(p: Palette) -> El {
                 .fill(p.bg),
         )
 }
+fn palette_icon(action: &Action) -> &'static rune::Icon {
+    match action {
+        Action::Command("new") => &g::PLUS,
+        Action::Command("overview") => &folio::icons::DASHBOARD,
+        Action::Command("base" | "embed") | Action::Base(_) => &folio::icons::DATABASE,
+        Action::Command("templates") | Action::View(_) => &g::TEMPLATES,
+        Action::Command("theme") => &g::SUN,
+        Action::Command("backup") => &g::EXPORT,
+        Action::Command("restore") => &g::UNDO,
+        Action::Command("history") => &g::CLOCK,
+        Action::Command("file") => &g::COVER,
+        Action::Block(..) | Action::Relation(_) | Action::Command("block-link") => {
+            &g::ARROW_UP_RIGHT
+        }
+        Action::Page(_) | Action::Command(_) => &folio::icons::PAGE,
+    }
+}
+
 pub(super) fn palette(s: &State, form: &Form, p: Palette) -> El {
     let title = match &form.mode {
         Mode::Commands => "Pages and commands",
@@ -150,40 +168,65 @@ pub(super) fn palette(s: &State, form: &Form, p: Palette) -> El {
         Mode::Relation { .. } => "Link records",
     };
     let items = s.palette_items();
-    let mut rows = col().gap(3.0);
+    let mut rows = col().gap(2.);
+    if items.is_empty() {
+        rows = rows.child(
+            col()
+                .key("palette-empty")
+                .w_full()
+                .h(282.)
+                .gap(8.)
+                .center()
+                .child(rune::icon(&g::SEARCH, 26.).color(p.faint).a11y_hidden())
+                .child(label("No matches", 15., p.ink))
+                .child(label("Try another name or a shorter search.", 12., p.muted)),
+        );
+    }
+    let fold = rune_kit::search::Fold::for_language("fr");
+    let query = form.query.text.trim();
     for (index, item) in items.into_iter().enumerate() {
         let action = item.action;
+        let selected = index == form.selected;
+        let glyph = palette_icon(&action);
+        let mut title = label(&item.title, 13., if selected { p.ink } else { p.muted })
+            .w_full()
+            .truncate();
+        if !query.is_empty() {
+            title = title.text_highlights(
+                fold.find(&item.title, query)
+                    .into_iter()
+                    .map(|range| rune::TextHighlight::new(range, p.accent.alpha(0.22))),
+            );
+        }
+        let mut info = col().grow(1.).min_w(0.).gap(2.).child(title);
+        if !matches!(action, Action::Command(_)) && !item.detail.is_empty() {
+            info = info.child(label(item.detail, 11., p.faint).w_full().truncate());
+        }
+        let shortcut = matches!(action, Action::Command("new"));
         rows = rows.child(
             row()
                 .key(format!("palette-item-{}", item.key))
                 .role("button")
                 .label(&item.title)
                 .focusable(true)
-                .h(47.0)
-                .px(10.0)
-                .radius(5.0)
-                .fill(if index == form.selected { p.tint } else { p.bg })
-                .hover(p.tint)
+                .h(41.)
+                .px(10.)
+                .gap(11.)
+                .center_y()
+                .radius(7.)
+                .fill(if selected { p.tint } else { p.bg })
+                .hover(p.ink.alpha(0.055))
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     s.palette_choose(action.clone(), tx)
                 })
                 .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(3.0)
-                        .child(
-                            label(&item.title, 12.0, p.ink).truncate().text_highlights(
-                                rune_kit::search::Fold::for_language("fr")
-                                    .find(&item.title, form.query.text.trim())
-                                    .into_iter()
-                                    .map(|range| {
-                                        rune::TextHighlight::new(range, p.accent.alpha(0.22))
-                                    }),
-                            ),
-                        )
-                        .child(label(item.detail, 10.0, p.faint).truncate()),
-                ),
+                    rune::icon(glyph, 17.)
+                        .color(if selected { p.accent } else { p.muted })
+                        .a11y_hidden(),
+                )
+                .child(info)
+                .children(shortcut.then(|| super::keycap("⌘N", p)))
+                .children(selected.then(|| label("↵", 16., p.accent).a11y_hidden())),
         );
     }
     dialog(
@@ -192,52 +235,74 @@ pub(super) fn palette(s: &State, form: &Form, p: Palette) -> El {
         col()
             .gap(10.0)
             .child(
-                text_input(&form.query, TextStyle::new(14.0, 400.0))
-                    .key("palette-search")
-                    .label("Search pages or commands")
-                    .single_line()
+                row()
                     .w_full()
-                    .h(36.0)
-                    .px(9.0)
-                    .border(1.0, p.line)
-                    .radius(6.0)
-                    .color(p.ink)
-                    .caret(p.accent, p.tint)
-                    .placeholder("Search…", p.faint)
-                    .on_edit(|s: &mut State| s.palette_edit())
-                    .on_input_key(|s: &mut State, event, tx| {
-                        let items = s.palette_items();
-                        match event.key {
-                            Key::Up | Key::Down => {
-                                if let Panel::Palette(form) = &mut s.panel {
-                                    let n = items.len().max(1);
-                                    form.selected = if event.key == Key::Down {
-                                        (form.selected + 1) % n
-                                    } else {
-                                        (form.selected + n - 1) % n
-                                    };
-                                    if let Some(item) = items.get(form.selected) {
-                                        tx.scroll_into_view(format!("palette-item-{}", item.key));
+                    .h(39.)
+                    .px(10.)
+                    .center_y()
+                    .gap(8.)
+                    .fill(p.sidebar)
+                    .border(1., p.line)
+                    .radius(7.)
+                    .focus_within_ring(1.5, 0., p.accent)
+                    .child(rune::icon(&g::SEARCH, 17.).color(p.muted).a11y_hidden())
+                    .child(
+                        text_input(&form.query, TextStyle::new(14., 400.))
+                            .key("palette-search")
+                            .label("Search pages or commands")
+                            .single_line()
+                            .grow(1.)
+                            .min_w(0.)
+                            .color(p.ink)
+                            .caret(p.accent, p.text_selection())
+                            .placeholder(
+                                if matches!(form.mode, Mode::Commands) {
+                                    "Search pages or commands…"
+                                } else {
+                                    "Search…"
+                                },
+                                p.faint,
+                            )
+                            .on_edit(|s: &mut State| s.palette_edit())
+                            .on_input_change(|_: &mut State, tx| {
+                                tx.scroll_to_y("palette-results", 0.)
+                            })
+                            .on_input_key(|s: &mut State, event, tx| match event.key {
+                                Key::Up | Key::Down => {
+                                    let items = s.palette_items();
+                                    if let Panel::Palette(form) = &mut s.panel {
+                                        let n = items.len().max(1);
+                                        form.selected = if event.key == Key::Down {
+                                            (form.selected + 1) % n
+                                        } else {
+                                            (form.selected + n - 1) % n
+                                        };
+                                        if let Some(item) = items.get(form.selected) {
+                                            tx.scroll_into_view(format!(
+                                                "palette-item-{}",
+                                                item.key
+                                            ));
+                                        }
                                     }
+                                    true
                                 }
-                                true
-                            }
-                            Key::Enter => {
-                                if let Panel::Palette(form) = &s.panel
-                                    && let Some(item) = items.get(form.selected)
-                                {
-                                    s.palette_choose(item.action.clone(), tx);
+                                Key::Enter => {
+                                    let items = s.palette_items();
+                                    if let Panel::Palette(form) = &s.panel
+                                        && let Some(item) = items.get(form.selected)
+                                    {
+                                        s.palette_choose(item.action.clone(), tx);
+                                    }
+                                    true
                                 }
-                                true
-                            }
-                            Key::Escape => {
-                                s.panel = Panel::Closed;
-                                s.focus_active(tx);
-                                true
-                            }
-                            _ => false,
-                        }
-                    }),
+                                Key::Escape => {
+                                    s.panel = Panel::Closed;
+                                    s.focus_active(tx);
+                                    true
+                                }
+                                _ => false,
+                            }),
+                    ),
             )
             .child(
                 col()
@@ -249,10 +314,20 @@ pub(super) fn palette(s: &State, form: &Form, p: Palette) -> El {
                     })
                     .child(rows),
             )
-            .child(label(
-                "↑ ↓ choose · Enter open · Escape close",
-                10.0,
-                p.faint,
-            )),
+            .child(
+                row()
+                    .gap(6.)
+                    .pt(9.)
+                    .center_y()
+                    .border_sides([1., 0., 0., 0.], p.line)
+                    .child(super::keycap("↑ ↓", p))
+                    .child(label("Choose", 11., p.muted))
+                    .child(el().w(6.))
+                    .child(super::keycap("Enter", p))
+                    .child(label("Open", 11., p.muted))
+                    .child(el().grow(1.))
+                    .child(super::keycap("Esc", p))
+                    .child(label("Close", 11., p.muted)),
+            ),
     )
 }

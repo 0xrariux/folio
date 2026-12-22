@@ -13,6 +13,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +74,8 @@ pub struct Versions {
     pub error: Option<String>,
     pub invalid: bool,
     pub scan: Latest<Result<Inventory, String>>,
+    // Let even a fast local scan show a short turn without delaying its results.
+    scan_icon_until: Option<Instant>,
     pub check: Latest<Result<(Inventory, github::Results), String>>,
     pub by_project: bool,
     // Stops the remaining HTTP requests when the module session is discarded.
@@ -115,6 +118,10 @@ impl Versions {
         self.scan.is_busy() || self.check.is_busy()
     }
 
+    pub fn show_scan_icon(&self) -> bool {
+        self.scan.is_busy() || self.scan_icon_until.is_some()
+    }
+
     pub fn sources(&self) -> BTreeSet<Source> {
         self.inventory
             .as_ref()
@@ -148,11 +155,24 @@ impl Versions {
         })
     }
 
-    pub fn poll(&mut self) -> bool {
+    fn poll(&mut self, tx: &mut Tx) -> bool {
         if let Some(result) = self.scan.take() {
             match result {
-                Ok(inventory) => self.inventory = Some(inventory),
-                Err(message) => self.error = Some(message),
+                Ok(inventory) => {
+                    self.inventory = Some(inventory);
+                    if let Some(end) = self.scan_icon_until
+                        && let Some(delay) = end.checked_duration_since(Instant::now())
+                    {
+                        tx.wake_after(delay);
+                    } else {
+                        self.scan_icon_until = None;
+                    }
+                }
+                Err(message) => {
+                    self.scan_icon_until = None;
+                    self.inventory = None;
+                    self.error = Some(message);
+                }
             }
             return true;
         }
@@ -167,7 +187,9 @@ impl Versions {
             }
             return true;
         }
-        false
+        self.scan_icon_until
+            .take_if(|end| *end <= Instant::now())
+            .is_some()
     }
 }
 
@@ -191,13 +213,14 @@ impl State {
         }
         self.open_library();
         self.panel = Panel::Versions;
-        self.poll_versions();
+        self.start_scan_if_needed();
     }
 
-    pub fn poll_versions(&mut self) -> bool {
-        if self.library.versions.poll() {
-            return true;
-        }
+    pub fn poll_versions(&mut self, tx: &mut Tx) -> bool {
+        self.library.versions.poll(tx) || self.start_scan_if_needed()
+    }
+
+    fn start_scan_if_needed(&mut self) -> bool {
         // Opening from an unlocked private page may first need to wait for its PIN lock.
         if matches!(self.panel, Panel::Versions)
             && self.library.versions.inventory.is_none()
@@ -228,7 +251,8 @@ impl State {
         v.results.clear();
         v.checked = None;
         v.by_project = false;
-        v.inventory = None;
+        // Keep the current list in place while refreshing the same folder.
+        v.scan_icon_until = Some(Instant::now() + Duration::from_millis(450));
         if let Some(wake) = self.export_wake.clone() {
             v.scan.set_waker(wake);
         }
@@ -290,6 +314,7 @@ impl State {
         }
         v.error = None;
         v.tab = Tab::Tracking;
+        v.scan_icon_until = None;
         v.results.clear();
         v.by_project = false;
         v.checked = None;

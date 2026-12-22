@@ -379,6 +379,25 @@ fn rich_paste_keeps_headings_and_a_trailing_rule_as_blocks_without_hiding_text()
 }
 
 #[test]
+fn pasting_a_styled_divider_keeps_the_following_text_plain() {
+    let mut rt = app(vec![block("root", Kind::Text, 0, "avant après")]);
+    tap(&mut rt, &input_key("root"));
+    rt.update(|s, _| s.blocks[0].edit.set_caret(5));
+    rt.frame(0.0);
+    rt.paste_content(
+        ClipboardContent::new("…\n\njuste")
+            .with_html(r#"<p><em>…</em></p><hr style="font-weight:bold"><p>juste</p>"#),
+    );
+    rt.frame(0.0);
+    assert_eq!(rt.state.blocks.len(), 3);
+    assert!(rt.state.blocks[0].data.html.contains("<em>…</em>"));
+    assert_eq!(rt.state.blocks[1].data.kind, Kind::Divider);
+    let tail = &rt.state.blocks[2].edit;
+    assert_eq!(tail.text, "juste après");
+    assert!(tail.marks().is_empty());
+}
+
+#[test]
 fn paste_creates_real_list_items_preserves_rich_selection_and_undo_is_atomic() {
     let mut rt = app(vec![block("root", Kind::Text, 0, "avant après")]);
     tap(&mut rt, &input_key("root"));

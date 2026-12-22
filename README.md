@@ -82,8 +82,8 @@ natively, and Turso stores the notebook in an embedded database.
 | Native interface and rendering | Rune and Rune Kit |
 | Embedded local database | Turso |
 
-Rust is pinned in [rust-toolchain.toml](rust-toolchain.toml). Rune and its vendor
-patches use an exact Git revision, fetched automatically by Cargo. Turso is pinned
+Rust is pinned in [rust-toolchain.toml](rust-toolchain.toml). Cargo fetches Rune
+and Rune Kit at the same exact Git revision. Turso is pinned
 in [Cargo.toml](Cargo.toml), with resolved dependencies in [Cargo.lock](Cargo.lock).
 You do not need a separate Rune checkout to build Folio.
 

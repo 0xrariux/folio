@@ -4,7 +4,6 @@ use folio::{
     dashboard::{Deadline, Scope, TrackingFilter},
     model::{Page, now},
 };
-use rune_kit::search::Fold;
 
 impl State {
     pub fn tracking_sources(&self) -> Vec<&Page> {
@@ -33,33 +32,38 @@ impl State {
             .unwrap_or_default()
     }
     pub fn tracking_items(&self) -> Vec<&Page> {
+        self.tracking_indices()
+            .into_iter()
+            .map(|index| &self.pages[index])
+            .collect()
+    }
+    pub fn tracking_indices(&self) -> Vec<usize> {
         if self.current().is_some_and(|p| p.collection.is_some()) {
-            return self.collection_items();
+            return self.collection_indices();
         }
-        let sources = self.tracking_sources();
+        let sources: std::collections::HashSet<_> = self
+            .tracking_sources()
+            .into_iter()
+            .map(|p| p.id.as_str())
+            .collect();
         let filter = self.tracking_filter();
         let query = self.collection_search.text.trim();
         let mut items: Vec<_> = self
             .pages
             .iter()
-            .filter(|p| {
+            .enumerate()
+            .filter(|(_, p)| {
                 !p.archived
                     && p.parent_id
                         .as_ref()
-                        .is_some_and(|id| sources.iter().any(|s| s.id == *id))
+                        .is_some_and(|id| sources.contains(id.as_str()))
                     && filter.matches(p, &self.today)
-                    && (p.matches(query)
-                        || p.properties
-                            .tags
-                            .iter()
-                            .any(|tag| Fold::for_language("fr").contains(tag, query))
-                        || p.properties
-                            .custom
-                            .values()
-                            .any(|v| Fold::for_language("fr").contains(&v.display(), query)))
+                    && p.matches_record(query)
             })
+            .map(|(index, _)| index)
             .collect();
-        items.sort_by(|a, b| {
+        items.sort_by(|&left, &right| {
+            let (a, b) = (&self.pages[left], &self.pages[right]);
             a.properties
                 .due
                 .as_deref()

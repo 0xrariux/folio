@@ -22,9 +22,9 @@ change. Do not replace the application with a prototype or a web interface.
 ## 1. Audit, inventory and launcher
 
 Reuse existing project, Git, build and process management. Migrate existing data
-without loss. Folio is a standalone repository. Its Rune crates and vendor patches
-use exact Git dependencies in Cargo.toml, aligned with `folio-update.json`. Cargo
-fetches that source; Folio no longer requires a neighboring Rune checkout.
+without loss. Folio is a standalone repository. Rune and Rune Kit use the same
+exact Git revision in `Cargo.toml` and `folio-update.json`. Cargo fetches
+that source independently of any neighboring Rune checkout.
 
 For each project distinguish:
 

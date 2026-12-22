@@ -91,9 +91,10 @@ impl State {
             .filter(|p| {
                 !p.archived
                     && p.id != target
-                    && p.blocks
-                        .iter()
-                        .any(|b| (b.kind == Kind::PageLink && b.target_id.as_deref() == Some(target)) || TextEdit::from_html(&b.html).marks().iter().any(|m| matches!(&m.mark, rune::Mark::Link(url) if url.strip_prefix("https://folio.local/page/").is_some_and(|v| v.split('#').next() == Some(target)))))
+                    && p.blocks.iter().any(|block| {
+                        (block.kind == Kind::PageLink && block.target_id.as_deref() == Some(target))
+                            || links_to(&block.html, target)
+                    })
             })
             .collect()
     }
@@ -108,6 +109,8 @@ impl State {
         }) else {
             return;
         };
+        let url = crate::command_palette::reference_url(target, None);
+        let escaped_url = folio::document::escape(&url);
         let mut changed = Vec::new();
         for page in &mut self.pages {
             let mut dirty = false;
@@ -116,7 +119,9 @@ impl State {
                     block.html = TextEdit::new(&title).rich().to_html();
                     dirty = true;
                 }
-                if let Some(html) = renamed_mentions(&block.html, target, &title) {
+                if block.html.contains(&escaped_url)
+                    && let Some(html) = renamed_mentions(&block.html, &url, &title)
+                {
                     block.html = html;
                     dirty = true;
                 }
@@ -151,17 +156,24 @@ impl State {
     }
 }
 
-fn renamed_mentions(html: &str, target: &str, title: &str) -> Option<String> {
-    let url = crate::command_palette::reference_url(target, None);
-    if !html.contains(&folio::document::escape(&url)) {
-        return None;
-    }
+fn links_to(html: &str, target: &str) -> bool {
+    // A link needs an href attribute. Skip ordinary paragraphs without assuming
+    // how Rune encoded a URL, its fragment, or the case of the tag.
+    html.contains('=')
+        && TextEdit::from_html(html).marks().iter().any(|mark| {
+            matches!(&mark.mark, rune::Mark::Link(url)
+            if url.strip_prefix("https://folio.local/page/")
+                .is_some_and(|path| path.split('#').next() == Some(target)))
+        })
+}
+
+fn renamed_mentions(html: &str, url: &str, title: &str) -> Option<String> {
     let mut edit = TextEdit::from_html(html);
     let mut ranges: Vec<_> = edit
         .marks()
         .iter()
         .filter_map(|m| {
-            matches!(&m.mark, rune::Mark::Link(link) if link == &url).then_some((m.start, m.end))
+            matches!(&m.mark, rune::Mark::Link(link) if link == url).then_some((m.start, m.end))
         })
         .collect();
     ranges.sort_unstable();

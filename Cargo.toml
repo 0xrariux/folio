@@ -1,6 +1,6 @@
 [package]
 name = "folio"
-version = "0.18.0"
+version = "0.19.0"
 edition = "2024"
 default-run = "folio"
 license = "MIT"
@@ -20,8 +20,8 @@ zeroize = "1.9.2"
 semver = "1.0.28"
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-rune = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c73b8a6a6b6668470757b31786b2", features = ["native-file-dialog"] }
-rune-kit = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c73b8a6a6b6668470757b31786b2" }
+rune = { git = "https://github.com/anomalyco/rune.git", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune.git", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "time"] }
@@ -32,15 +32,6 @@ turso = { version = "=0.8.4", default-features = false, features = ["mimalloc"] 
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 tempfile = "3"
 base64 = "0.23.1"
-
-# Cargo only applies patches declared by the application workspace.
-# Keep every Rune crate and vendor patch at the revision in folio-update.json.
-[patch.crates-io]
-naga = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c73b8a6a6b6668470757b31786b2" }
-parley_engine = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c73b8a6a6b6668470757b31786b2" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c73b8a6a6b6668470757b31786b2" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c73b8a6a6b6668470757b31786b2" }
-winit = { git = "https://github.com/anomalyco/rune.git", rev = "393239ad3ca3c73b8a6a6b6668470757b31786b2" }
 
 [profile.dev]
 debug = 1

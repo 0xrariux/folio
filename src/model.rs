@@ -64,8 +64,28 @@ impl Page {
     }
 
     pub fn matches(&self, query: &str) -> bool {
+        if query.is_empty() {
+            return true;
+        }
         let fold = rune_kit::search::Fold::for_language("fr");
         fold.contains(&self.title, query) || fold.contains(&self.plain_text, query)
+    }
+
+    /// Tables and project dashboards also search tags and custom field values.
+    pub fn matches_record(&self, query: &str) -> bool {
+        if self.matches(query) {
+            return true;
+        }
+        let fold = rune_kit::search::Fold::for_language("fr");
+        self.properties
+            .tags
+            .iter()
+            .any(|tag| fold.contains(tag, query))
+            || self
+                .properties
+                .custom
+                .values()
+                .any(|v| fold.contains(&v.display(), query))
     }
 
     pub fn replace_html(&mut self, html: &str) {

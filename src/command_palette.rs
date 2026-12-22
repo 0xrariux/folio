@@ -94,6 +94,7 @@ impl State {
             return Vec::new();
         };
         let q = form.query.text.trim();
+        let fold = Fold::for_language("fr");
         let mut items = Vec::new();
         match &form.mode {
             Mode::Commands => {
@@ -110,11 +111,11 @@ impl State {
                     ("embed", "Insert a database in the page"),
                     ("block-link", "Insert a link to a block"),
                 ] {
-                    if Fold::for_language("fr").contains(title, q) {
+                    if fold.contains(title, q) {
                         items.push(Item {
                             key: key.into(),
                             title: title.into(),
-                            detail: "Command".into(),
+                            detail: String::new(),
                             action: Action::Command(key),
                         });
                     }
@@ -137,7 +138,7 @@ impl State {
                 for p in self
                     .pages
                     .iter()
-                    .filter(|p| !p.archived && Fold::for_language("fr").contains(&p.title, q))
+                    .filter(|p| !p.archived && fold.contains(&p.title, q))
                     .take(50)
                 {
                     items.push(Item {
@@ -150,19 +151,19 @@ impl State {
             }
             Mode::BlockLink { .. } => {
                 for p in self.pages.iter().filter(|p| !p.archived) {
-                    for b in p
+                    let page_matches = q.is_empty() || fold.contains(&p.title, q);
+                    for (b, title) in p
                         .blocks
                         .iter()
-                        .filter(|b| {
-                            !b.plain_text().is_empty()
-                                && (Fold::for_language("fr").contains(&b.plain_text(), q)
-                                    || Fold::for_language("fr").contains(&p.title, q))
+                        .map(|b| (b, b.plain_text()))
+                        .filter(|(_, title)| {
+                            !title.is_empty() && (page_matches || fold.contains(title, q))
                         })
                         .take(20)
                     {
                         items.push(Item {
                             key: format!("{}-{}", p.id, b.id),
-                            title: b.plain_text(),
+                            title,
                             detail: p.display_title().into(),
                             action: Action::Block(p.id.clone(), b.id.clone()),
                         });
@@ -176,11 +177,11 @@ impl State {
                 }
             }
             Mode::Embed { base: None, .. } => {
-                for p in self.pages.iter().filter(|p| {
-                    !p.archived
-                        && p.collection.is_some()
-                        && Fold::for_language("fr").contains(&p.title, q)
-                }) {
+                for p in self
+                    .pages
+                    .iter()
+                    .filter(|p| !p.archived && p.collection.is_some() && fold.contains(&p.title, q))
+                {
                     items.push(Item {
                         key: p.id.clone(),
                         title: p.display_title().into(),
@@ -204,11 +205,7 @@ impl State {
                         detail: "Same data source".into(),
                         action: Action::View(None),
                     });
-                    for v in settings
-                        .views
-                        .iter()
-                        .filter(|v| Fold::for_language("fr").contains(&v.name, q))
-                    {
+                    for v in settings.views.iter().filter(|v| fold.contains(&v.name, q)) {
                         items.push(Item {
                             key: v.id.clone(),
                             title: v.name.clone(),
@@ -233,7 +230,7 @@ impl State {
                     for p in self.pages.iter().filter(|p| {
                         !p.archived
                             && p.parent_id == field.config.target_base
-                            && Fold::for_language("fr").contains(&p.title, q)
+                            && fold.contains(&p.title, q)
                     }) {
                         let selected = selected_ids.contains(&p.id.as_str());
                         items.push(Item {

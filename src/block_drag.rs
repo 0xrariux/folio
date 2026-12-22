@@ -3,6 +3,8 @@ use crate::state::{Panel, State};
 use rune::{Drag, Phase, Pick, ScrollPos, Tx};
 use std::{cell::Cell, collections::BTreeSet, rc::Rc, time::Duration};
 
+pub const NEST_EDGE: f32 = 0.35;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DropPosition {
     Before(String),
@@ -44,6 +46,9 @@ impl BlockDrag {
             Self::Pressed(s) | Self::Dragging { session: s, .. } => Some(s),
             _ => None,
         }
+    }
+    pub fn has_session(&self) -> bool {
+        self.session().is_some()
     }
     pub fn source(&self) -> Option<&str> {
         match self {
@@ -157,13 +162,13 @@ impl State {
         let attempt = session.attempt.clone();
         let drop = drag.phase == Phase::Up;
         // Pick the last presented frame, including clips and scrolling, without tracking row rects.
-        tx.element_at_in_with(
+        tx.elements_at_in_with(
             "block-editor",
             x,
             y,
             Pick::default().transparent(true),
             move |s: &mut State, picked, tx| {
-                s.block_drop_target(&attempt, picked.as_ref().and_then(|p| p.key()), drop, tx);
+                s.block_drop_target(&attempt, &picked, y, drop, tx);
             },
         );
         if !drop {
@@ -216,7 +221,14 @@ impl State {
             )
     }
 
-    fn block_drop_target(&mut self, attempt: &str, key: Option<&str>, drop: bool, tx: &mut Tx) {
+    fn block_drop_target(
+        &mut self,
+        attempt: &str,
+        picked: &[rune::Picked],
+        y: f32,
+        drop: bool,
+        tx: &mut Tx,
+    ) {
         let Some(session) = self.block_drag.session() else {
             return;
         };
@@ -224,29 +236,41 @@ impl State {
             return;
         }
         let source = session.block_id.clone();
-        let candidate = if key == Some("block-drop-indicator") {
-            self.block_drag.target().cloned()
-        } else {
-            key.and_then(|key| {
+        // A fast click-and-release can arrive before any drag overlay is drawn.
+        // Use the actual presented block bounds for both quick and slow gestures.
+        let candidate = picked
+            .iter()
+            .find_map(|hit| {
+                let key = hit.key()?;
+                if key == "block-drop-indicator" {
+                    return self.block_drag.target().cloned();
+                }
                 if key == "drop-end" {
-                    folio::outline::task_sections(self.blocks.iter().map(|b| &b.data))
+                    return folio::outline::task_sections(self.blocks.iter().map(|b| &b.data))
                         .active
                         .into_iter()
                         .rfind(|&i| self.blocks[i].data.indent == 0)
                         .and_then(|i| self.blocks.get(i))
                         .or_else(|| self.blocks.last())
-                        .map(|b| DropPosition::After(b.data.id.clone()))
-                } else if let Some(id) = key.strip_prefix("drop-before-") {
-                    Some(DropPosition::Before(id.into()))
-                } else if let Some(id) = key.strip_prefix("drop-inside-") {
-                    Some(DropPosition::Inside(id.into()))
-                } else {
-                    key.strip_prefix("drop-after-")
-                        .map(|id| DropPosition::After(id.into()))
+                        .map(|b| DropPosition::After(b.data.id.clone()));
                 }
+                let id = key.strip_prefix("block-")?;
+                let index = self.blocks.iter().position(|b| b.data.id == id)?;
+                let [_, top, _, height] = hit.rect();
+                let edge = if self.can_nest_into(index) {
+                    NEST_EDGE
+                } else {
+                    0.5
+                };
+                Some(if y < top + edge * height {
+                    DropPosition::Before(id.into())
+                } else if y >= top + (1. - edge) * height {
+                    DropPosition::After(id.into())
+                } else {
+                    DropPosition::Inside(id.into())
+                })
             })
-        }
-        .filter(|target| self.drop_plan(&source, target).is_some());
+            .filter(|target| self.drop_plan(&source, target).is_some());
         if !drop {
             if let BlockDrag::Dragging { target, .. } = &mut self.block_drag {
                 *target = candidate;

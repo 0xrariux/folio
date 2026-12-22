@@ -1,6 +1,8 @@
 import copy
 import importlib.util
+import json
 from pathlib import Path
+import tomllib
 import unittest
 
 spec = importlib.util.spec_from_file_location("build_app", Path(__file__).parents[1] / "build-app.py")
@@ -13,33 +15,50 @@ class RuneProvenance(unittest.TestCase):
         self.pin = 'a' * 40
         self.repository = 'https://github.com/anomalyco/rune.git'
         source = {'git': self.repository, 'rev': self.pin}
-        self.manifest = {'dependencies': {'rune': dict(source), 'rune-kit': dict(source)},
-                         'patch': {'crates-io': {name: dict(source) for name in build_app.RUNE_PATCHES}}}
+        self.manifest = {'dependencies': {'rune': dict(source), 'rune-kit': dict(source)}}
         self.metadata = {'packages': [
             {'name': name, 'source': f'git+{self.repository}?rev={self.pin}#{self.pin}',
              'manifest_path': f'/checkout/rune/crates/{name}/Cargo.toml'}
-            for name in ['rune', 'rune-kit', *sorted(build_app.RUNE_PATCHES | build_app.RUNE_ACCESSKIT)]
+            for name in sorted(build_app.RUNE_COMPONENTS)
         ]}
 
     def test_packaging_resolves_cargos_exact_checkout_without_a_sibling_repository(self):
         self.assertEqual(build_app.rune_checkout(self.metadata, self.manifest, self.pin), Path('/checkout/rune'))
 
-    def test_mixed_vendor_revision_is_refused_even_if_metadata_claims_the_pin(self):
-        self.manifest['patch']['crates-io']['winit']['rev'] = 'b' * 40
-        with self.assertRaisesRegex(ValueError, 'winit differs'):
+    def test_required_components_exist_in_folios_locked_rune_revision(self):
+        pin = json.loads((build_app.ROOT / 'folio-update.json').read_text())['rune_revision']
+        packages = tomllib.loads((build_app.ROOT / 'Cargo.lock').read_text())['package']
+        source = f'git+{self.repository}?rev={pin}#{pin}'
+        locked = {p['name'] for p in packages if p.get('source') == source}
+        self.assertLessEqual(build_app.RUNE_COMPONENTS, locked)
+
+    def test_mixed_kit_revision_is_refused_even_if_metadata_claims_the_pin(self):
+        self.manifest['dependencies']['rune-kit']['rev'] = 'b' * 40
+        with self.assertRaisesRegex(ValueError, 'rune-kit differs'):
             build_app.rune_checkout(self.metadata, self.manifest, self.pin)
 
-    def test_missing_vendor_patches_are_refused_even_if_the_app_can_compile(self):
-        for name in sorted(build_app.RUNE_PATCHES):
+    def test_obsolete_rune_patches_are_refused_even_if_unused(self):
+        for name in sorted(build_app.RETIRED_RUNE_PATCHES):
             with self.subTest(name=name):
-                manifest = copy.deepcopy(self.manifest)
-                del manifest['patch']['crates-io'][name]
-                with self.assertRaisesRegex(ValueError, f'Missing Rune vendor patches: {name}'):
-                    build_app.rune_checkout(self.metadata, manifest, self.pin)
+                self.manifest['patch'] = {'crates-io': {name: self.manifest['dependencies']['rune']}}
+                with self.assertRaisesRegex(ValueError, f'Obsolete Rune vendor patches: {name}'):
+                    build_app.rune_checkout(self.metadata, self.manifest, self.pin)
 
-    def test_missing_internal_accesskit_adapter_is_refused(self):
-        self.metadata['packages'] = [p for p in self.metadata['packages'] if p['name'] != 'rune-accesskit-macos']
-        with self.assertRaisesRegex(ValueError, 'rune-accesskit-macos did not resolve'):
+    def test_missing_internal_components_are_refused(self):
+        for name in (
+            'rune-a11y', 'rune-runtime-a11y', 'rune-window', 'rune-gpu', 'procwatch',
+            'rune-render-core', 'rune-render-fx', 'rune-runtime-paint', 'rune-wgsl-gpu',
+            'rune-shell', 'rune-devtools',
+        ):
+            with self.subTest(name=name):
+                metadata = {'packages': [p for p in self.metadata['packages'] if p['name'] != name]}
+                with self.assertRaisesRegex(ValueError, f'Missing Rune components: {name}'):
+                    build_app.rune_checkout(metadata, self.manifest, self.pin)
+
+    def test_duplicate_components_are_refused(self):
+        packages = self.metadata['packages']
+        packages.append(next(p for p in packages if p['name'] == 'procwatch'))
+        with self.assertRaisesRegex(ValueError, 'procwatch did not resolve'):
             build_app.rune_checkout(self.metadata, self.manifest, self.pin)
 
     def test_registry_path_and_other_resolved_revisions_are_refused(self):
@@ -47,7 +66,7 @@ class RuneProvenance(unittest.TestCase):
                        f'git+{self.repository}?rev={self.pin}#{"b" * 40}']:
             with self.subTest(source=source):
                 metadata = copy.deepcopy(self.metadata)
-                metadata['packages'][0]['source'] = source
+                next(p for p in metadata['packages'] if p['name'] == 'rune')['source'] = source
                 with self.assertRaisesRegex(ValueError, 'rune did not resolve'):
                     build_app.rune_checkout(metadata, self.manifest, self.pin)
 

@@ -4,7 +4,6 @@ use folio::{
     model::{Page, now},
 };
 use rune::{TextEdit, Tx};
-use rune_kit::search::Fold;
 
 #[derive(Clone, Copy)]
 pub enum PropertyField {
@@ -51,6 +50,14 @@ impl State {
     }
 
     pub fn collection_items(&self) -> Vec<&Page> {
+        self.collection_indices()
+            .into_iter()
+            .map(|index| &self.pages[index])
+            .collect()
+    }
+
+    /// Keep source indices for virtual rows, which only build their cells on demand.
+    pub fn collection_indices(&self) -> Vec<usize> {
         let Some(parent) = self.current() else {
             return Vec::new();
         };
@@ -58,30 +65,31 @@ impl State {
             return Vec::new();
         };
         let query = self.collection_search.text.trim();
+        let filter = settings.filter();
         let mut items: Vec<_> = self
             .pages
             .iter()
-            .filter(|p| {
+            .enumerate()
+            .filter(|(_, p)| {
                 p.parent_id.as_deref() == Some(&parent.id)
                     && !p.archived
-                    && settings.filter().matches(p, &self.today)
-                    && (p.matches(query)
-                        || p.properties
-                            .tags
-                            .iter()
-                            .any(|tag| Fold::for_language("fr").contains(tag, query))
-                        || p.properties
-                            .custom
-                            .values()
-                            .any(|v| Fold::for_language("fr").contains(&v.display(), query)))
+                    && filter.matches(p, &self.today)
+                    && p.matches_record(query)
             })
+            .map(|(index, _)| index)
             .collect();
-        items.sort_by(|a, b| {
+        if settings.sort == Sort::Title {
+            items.sort_by_cached_key(|&index| {
+                let page = &self.pages[index];
+                let title = page.display_title();
+                (title.to_lowercase(), title, page.id.as_str())
+            });
+            return items;
+        }
+        items.sort_by(|&left, &right| {
+            let (a, b) = (&self.pages[left], &self.pages[right]);
             let order = match settings.sort {
-                Sort::Title => a
-                    .display_title()
-                    .to_lowercase()
-                    .cmp(&b.display_title().to_lowercase()),
+                Sort::Title => unreachable!("title sort uses cached keys"),
                 Sort::Updated => b.updated_at.cmp(&a.updated_at),
                 Sort::Due => match (&a.properties.due, &b.properties.due) {
                     (Some(a), Some(b)) => a.cmp(b),

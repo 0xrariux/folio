@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.19.0
+
+### Faster notebooks and a refreshed workspace
+
+- Speed up large notebooks by indexing page relationships and rendering only
+  nearby rows in long page lists, Kanban columns and dashboard detail tables.
+  Reuse filtered records across each view and skip unnecessary HTML parsing.
+- Give notes a compact heading, task progress and three illustrated covers.
+  Keep the current page visible in the sidebar and distinguish it from filters.
+- Separate page search from the Command-K palette, add keyboard and click
+  controls for clearing searches, and improve secondary text contrast across
+  all eight palettes.
+- Show tasks and notes side by side in wide Overview windows. Make saved views,
+  tags, deadlines and creation actions easier to find in database views.
+
+### Extensions and Versions
+
+- Group active pages under **Extensions** in the sidebar. Use **+** to browse
+  the catalog.
+- Show activity during repository scans and GitHub checks. Keep the current
+  list visible while refreshing the same folder.
+- Limit **Tracking** to confirmed suggestions. Show shared dependency versions
+  once and keep repository details in **Changes by project**.
+- Center the change count alongside the **Versions** icon and label.
+
+### Dependencies and compatibility
+
+- Update Rune and Rune Kit to `45b360ca`, remove the five obsolete vendor
+  patches and verify Rune's new rendering components during packaging.
+  Refresh dependencies, including Tokio 1.55.0 and libc 0.2.192.
+  [Dependency upgrade notes](https://github.com/0xrariux/folio/blob/v0.19.0/docs/RUNE_UPDATE.md).
+- Keep the same notebook storage format as Folio 0.18.0.
+
+**Apple Silicon · macOS 13 or later.** The update manifest is signed.
+The app uses an ad-hoc signature and is not notarized by Apple.
+[Installation and update guide](https://github.com/0xrariux/folio/blob/v0.19.0/docs/RELEASES.md).
+
 ## 0.18.0
 
 - Browse the public [Folio Extensions catalog](https://github.com/0xrariux/folio-extensions)

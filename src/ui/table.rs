@@ -6,7 +6,7 @@ use super::{
 use crate::state::State;
 use folio::{collection::BuiltinColumn, fields::Column};
 use rune::{El, GrowthSpec, TextStyle, col, el, row};
-use std::{collections::HashMap, rc::Rc};
+use std::rc::Rc;
 
 pub(super) fn column_heading(title: &str, p: Palette) -> El {
     label(title, 11.0, p.muted)
@@ -109,8 +109,7 @@ fn header(id: &str, title: &str, width: f32, default: f32, p: Palette) -> El {
                 .on_drag(move |s: &mut State, drag, _| s.resize_column(&key, default, drag)),
         )
 }
-pub(super) fn view(s: &State, p: Palette) -> El {
-    let items = s.collection_items();
+pub(super) fn view(s: &State, p: Palette, items: Vec<usize>) -> El {
     let settings = s.current().and_then(|p| p.collection.as_ref()).unwrap();
     let mut fields: Vec<_> = BuiltinColumn::ALL
         .into_iter()
@@ -143,8 +142,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
     let selected = !items.is_empty()
         && items
             .iter()
-            .all(|p| s.workspace.selected_records.contains(&p.id));
-    let ids: Vec<_> = items.iter().map(|p| p.id.clone()).collect();
+            .all(|&index| s.workspace.selected_records.contains(&s.pages[index].id));
     let mut head = header_row("collection-table-header", 40.0, p)
         .child(
             super::button(
@@ -152,12 +150,13 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 "Select all visible records",
                 p,
                 move |s, _| {
-                    if selected {
-                        for id in &ids {
+                    for index in s.collection_indices() {
+                        let id = &s.pages[index].id;
+                        if selected {
                             s.workspace.selected_records.remove(id);
+                        } else {
+                            s.workspace.selected_records.insert(id.clone());
                         }
-                    } else {
-                        s.workspace.selected_records.extend(ids.iter().cloned());
                     }
                 },
             )
@@ -185,26 +184,9 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         .w_full()
         .min_w(min_width)
         .child(head);
-    if !items.is_empty() {
-        // Resolve positions once per view. Deferred row builders must not filter and
-        // sort the entire base again for every mounted row.
-        let positions: HashMap<_, _> = s
-            .pages
-            .iter()
-            .enumerate()
-            .map(|(index, page)| (page.id.as_str(), index))
-            .collect();
-        let records: Rc<Vec<_>> = Rc::new(
-            items
-                .iter()
-                .map(|page| {
-                    (
-                        positions[page.id.as_str()],
-                        format!("table-row-{}", page.id),
-                    )
-                })
-                .collect(),
-        );
+    let count = items.len();
+    if count > 0 {
+        let records = Rc::new(items);
         let keys = records.clone();
         rows = rows.child(
             col()
@@ -212,11 +194,11 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 .w_full()
                 .growth(GrowthSpec::default())
                 .virtual_rows(
-                    items.len(),
+                    count,
                     45.0,
-                    move |_: &State, index| keys[index].1.clone().into(),
+                    move |s: &State, i| format!("table-row-{}", s.pages[keys[i]].id).into(),
                     move |s: &State, index| {
-                        let page = &s.pages[records[index].0];
+                        let page = &s.pages[records[index]];
                         let mut content = col().w_full();
                         if index > 0 {
                             content = content.child(
@@ -231,14 +213,20 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 ),
         );
     }
-    if items.is_empty() {
-        rows = rows.child(label("No records match this filter.", 12.0, p.faint).padding(18.0));
+    if count == 0 {
+        let message = if s.tracking_filter().active() || !s.collection_search.text.trim().is_empty()
+        {
+            "No matching records. Try clearing the filters or search."
+        } else {
+            "No records yet. Choose New to add your first record."
+        };
+        rows = rows.child(label(message, 12., p.muted).padding(18.));
     }
     let height = 40.0
-        + if items.is_empty() {
+        + if count == 0 {
             54.0
         } else {
-            items.len() as f32 * 44.0 + items.len().saturating_sub(1) as f32
+            count as f32 * 45.0 - 1.0
         };
     frame(
         "collection-table-frame",
@@ -309,15 +297,16 @@ fn record_row(
                 )
                 .px(3.0)
             }
-            Field::Builtin(BuiltinColumn::Tags) => details_button(
-                page,
-                if page.properties.tags.is_empty() {
-                    "—"
-                } else {
-                    "Tags…"
-                },
-                p,
-            ),
+            Field::Builtin(BuiltinColumn::Tags) => {
+                let tags = page.properties.tags.join(", ");
+                details_button(page, if tags.is_empty() { "—" } else { &tags }, p).help(
+                    if tags.is_empty() {
+                        "Add tags".into()
+                    } else {
+                        tags
+                    },
+                )
+            }
             Field::Custom(c) => super::custom_fields::cell(s, page, c, p),
         };
         cells = cells.child(

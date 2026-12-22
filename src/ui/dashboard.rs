@@ -30,23 +30,37 @@ fn metric(
     metric: Option<Metric>,
     p: Palette,
 ) -> El {
+    let (symbol, color) = match metric {
+        Some(Metric::All) => (&g::TABLE, p.muted),
+        Some(Metric::Done) => (&g::CHECK, p.success()),
+        Some(Metric::InProgress) => (&g::CLOCK, status_color(Status::InProgress, p)),
+        Some(Metric::Overdue) => (&g::ALERT, p.danger()),
+        Some(Metric::Soon) => (&folio::icons::CALENDAR, p.muted),
+        None => (&folio::icons::DASHBOARD, p.accent),
+    };
     let mut card = col()
         .key(key)
         .grow(1.0)
         .min_w(0.0)
-        .min_h(96.0)
-        .padding(14.0)
-        .gap(8.0)
+        .min_h(84.)
+        .padding(12.)
+        .gap(6.)
         .radius(8.0)
         .border(1.0, if selected { p.accent } else { p.line })
-        .fill(if selected { p.tint } else { p.bg })
-        .child(label(title, 11.0, p.muted))
+        .fill(if selected { p.tint } else { p.sidebar })
+        .help(detail)
+        .child(
+            row()
+                .center_y()
+                .gap(6.)
+                .child(rune::icon(symbol, 16.).color(color).a11y_hidden())
+                .child(label(title, 12., p.muted)),
+        )
         .child(
             text(value.into())
                 .font(TextStyle::new(29.0, 600.0))
                 .color(p.ink),
-        )
-        .child(label(detail, 10.0, p.faint));
+        );
     if let Some(metric) = metric {
         card = card
             .role("button")
@@ -222,7 +236,38 @@ fn deadlines(s: &State, items: &[&Page], p: Palette) -> El {
     }
     box_ui
 }
-fn details(s: &State, items: &[&Page], p: Palette) -> El {
+fn detail_row(page: &Page, base: Option<&Page>, first: bool, p: Palette) -> El {
+    col()
+        .w_full()
+        .children((!first).then(|| {
+            el().key(format!("dashboard-separator-{}", page.id))
+                .w_full()
+                .h(1.)
+                .fill(p.line)
+        }))
+        .child(
+            row()
+                .key(format!("dashboard-row-{}", page.id))
+                .role("row")
+                .w_full()
+                .h(42.)
+                .px(10.)
+                .gap(8.)
+                .center_y()
+                .child(title_button(page, p).min_w(170.))
+                .child(
+                    label(base.map_or("—", |page| page.display_title()), 11., p.faint)
+                        .w(150.)
+                        .truncate(),
+                )
+                .child(el().w(112.).child(status_button(page, p)))
+                .child(label(page.properties.due.as_deref().unwrap_or("—"), 11., p.muted).w(100.)),
+        )
+}
+
+fn details(s: &State, indices: Vec<usize>, p: Palette) -> El {
+    use std::{collections::HashMap, rc::Rc};
+    let count = indices.len();
     let mut rows = col()
         .key("dashboard-details-content")
         .w_full()
@@ -238,48 +283,44 @@ fn details(s: &State, items: &[&Page], p: Palette) -> El {
                 .child(super::table::column_heading("Status", p).w(112.0))
                 .child(super::table::column_heading("Due date", p).w(100.0)),
         );
-    for (index, page) in items.iter().enumerate() {
-        if index > 0 {
-            rows = rows.child(
-                el().key(format!("dashboard-separator-{}", page.id))
-                    .w_full()
-                    .h(1.0)
-                    .fill(p.line),
-            );
-        }
-        let base = page
-            .parent_id
-            .as_ref()
-            .and_then(|id| s.pages.iter().find(|p| p.id == *id));
+    if count == 0 {
+        rows = rows.child(label("No records to display.", 12., p.faint).padding(16.));
+    } else {
+        let bases: HashMap<_, _> = s
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|(_, page)| page.collection.is_some())
+            .map(|(i, page)| (page.id.clone(), i))
+            .collect();
+        let indices = Rc::new(indices);
+        let keys = indices.clone();
         rows = rows.child(
-            row()
-                .key(format!("dashboard-row-{}", page.id))
-                .role("row")
+            col()
+                .key("dashboard-rows")
                 .w_full()
-                .h(42.0)
-                .px(10.0)
-                .gap(8.0)
-                .center_y()
-                .child(title_button(page, p).min_w(170.0))
-                .child(
-                    label(base.map_or("—", |p| p.display_title()), 11.0, p.faint)
-                        .w(150.0)
-                        .truncate(),
-                )
-                .child(el().w(112.0).child(status_button(page, p)))
-                .child(
-                    label(page.properties.due.as_deref().unwrap_or("—"), 11.0, p.muted).w(100.0),
+                .growth(rune::GrowthSpec::default())
+                .virtual_rows(
+                    count,
+                    43.,
+                    move |s: &State, i| format!("dashboard-slot-{}", s.pages[keys[i]].id).into(),
+                    move |s: &State, i| {
+                        let page = &s.pages[indices[i]];
+                        let base = page
+                            .parent_id
+                            .as_ref()
+                            .and_then(|id| bases.get(id))
+                            .map(|&j| &s.pages[j]);
+                        detail_row(page, base, i == 0, p)
+                    },
                 ),
         );
     }
-    if items.is_empty() {
-        rows = rows.child(label("No records match these filters.", 12.0, p.faint).padding(16.0));
-    }
-    let height = 36.0
-        + if items.is_empty() {
-            54.0
+    let height = 36.
+        + if count == 0 {
+            54.
         } else {
-            items.len() as f32 * 42.0 + items.len().saturating_sub(1) as f32
+            count as f32 * 43. - 1.
         };
     col()
         .gap(8.0)
@@ -295,6 +336,20 @@ fn details(s: &State, items: &[&Page], p: Palette) -> El {
             p,
         ))
 }
+pub(super) fn completion_by_database<'a>(
+    items: impl IntoIterator<Item = &'a Page>,
+) -> std::collections::HashMap<&'a str, (usize, usize)> {
+    let mut counts = std::collections::HashMap::new();
+    for page in items {
+        if let Some(base) = page.parent_id.as_deref() {
+            let (done, total) = counts.entry(base).or_insert((0, 0));
+            *done += usize::from(page.properties.status == Status::Done);
+            *total += 1;
+        }
+    }
+    counts
+}
+
 fn sources(s: &State, items: &[&Page], p: Palette) -> El {
     let mut list = col()
         .w_full()
@@ -303,13 +358,10 @@ fn sources(s: &State, items: &[&Page], p: Palette) -> El {
         .radius(8.0)
         .border(1.0, p.line)
         .child(label("Progress by database", 13.0, p.ink));
+    let counts = completion_by_database(items.iter().copied());
     for source in s.tracking_sources() {
-        let records: Vec<_> = items
-            .iter()
-            .copied()
-            .filter(|p| p.parent_id.as_deref() == Some(&source.id))
-            .collect();
-        let stats = Summary::from_pages(&records, &s.today);
+        let (done, total) = counts.get(source.id.as_str()).copied().unwrap_or_default();
+        let progress = (done * 100).checked_div(total).unwrap_or_default();
         let id = source.id.clone();
         list = list.child(
             row()
@@ -335,23 +387,17 @@ fn sources(s: &State, items: &[&Page], p: Palette) -> El {
                             .truncate(),
                     ),
                 )
-                .child(bar(stats.done, stats.total, p.accent, p))
-                .child(
-                    label(
-                        format!("{} % · {}/{}", stats.progress(), stats.done, stats.total),
-                        11.0,
-                        p.muted,
-                    )
-                    .w(110.0),
-                ),
+                .child(bar(done, total, p.accent, p))
+                .child(label(format!("{progress}% · {done}/{total}"), 11.0, p.muted).w(110.0)),
         );
     }
     list
 }
 
-pub(super) fn view(s: &State, p: Palette) -> El {
-    let items = s.tracking_items();
-    let summary = Summary::from_pages(&items, &s.today);
+pub(super) fn view(s: &State, p: Palette, indices: Vec<usize>) -> El {
+    let records: Vec<_> = indices.iter().map(|&i| &s.pages[i]).collect();
+    let items = records.as_slice();
+    let summary = Summary::from_pages(items, &s.today);
     let filter = s.tracking_filter();
     let mut view = col()
         .key("tracking-dashboard")
@@ -397,7 +443,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 .child(metric(
                     "metric-progress",
                     "Progress",
-                    format!("{} %", summary.progress()),
+                    format!("{}%", summary.progress()),
                     "completed records / total",
                     false,
                     None,
@@ -435,8 +481,8 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                     p,
                 )),
         )
-        .child(charts(s, &items, p));
-    let aggregate = calculated_summaries(&s.tracking_sources(), &items, &s.pages);
+        .child(charts(s, items, p));
+    let aggregate = calculated_summaries(&s.tracking_sources(), items, &s.pages);
     if !aggregate.is_empty() {
         let mut fields = col()
             .gap(10.0)
@@ -492,10 +538,10 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         view = view.child(fields);
     }
     if s.current().is_some_and(|p| p.dashboard.is_some()) {
-        view = view.child(sources(s, &items, p));
+        view = view.child(sources(s, items, p));
     }
-    view.child(deadlines(s, &items, p))
-        .child(details(s, &items, p))
+    view.child(deadlines(s, items, p))
+        .child(details(s, indices, p))
 }
 
 pub(super) fn global(s: &State, p: Palette) -> El {
@@ -514,7 +560,7 @@ pub(super) fn global(s: &State, p: Palette) -> El {
                 )
                 .fill(p.tint),
             )
-            .child(el().grow(1.0))
+            .child(super::collections::search(s, p))
             .child(super::icons::action(
                 "collection-filter",
                 "Filters",
@@ -530,6 +576,5 @@ pub(super) fn global(s: &State, p: Palette) -> El {
                 |s, _| s.clear_tracking(),
             )),
     );
-    body.child(row().w_full().child(super::collections::search(s, p)))
-        .child(view(s, p))
+    body.child(view(s, p, s.tracking_indices()))
 }

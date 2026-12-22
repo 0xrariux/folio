@@ -1,6 +1,6 @@
 use super::{Palette, label};
 use crate::{
-    block_drag::DropPosition,
+    block_drag::{DropPosition, NEST_EDGE},
     editor::{EditorBlock, input_key},
     state::{Panel, State},
 };
@@ -19,23 +19,38 @@ pub(super) fn toolbar(s: &State, p: Palette, width: f32) -> El {
         .blocks
         .iter()
         .find(|b| Some(&b.data.id) == s.active.as_ref());
-    let mut bar = row().key("formatting").h(34.0).gap(3.0).center_y();
+    let mut bar = row()
+        .key("formatting")
+        .h(40.0)
+        .px(5.)
+        .gap(3.)
+        .center_y()
+        .radius(8.)
+        .fill(p.sidebar)
+        .border(1., p.line);
     bar = bar
-        .child(super::icons::action(
-            "block-type",
-            active.map_or("Text", |b| b.data.kind.name()),
-            active.map_or(&g::TEXT, |b| g::block(b.data.kind)),
-            p,
-            |s, _| {
-                if let Some(id) = s.active.clone() {
-                    s.panel = Panel::Slash {
-                        id,
-                        selected: 0,
-                        typed: false,
-                    };
-                }
-            },
-        ))
+        .child(
+            super::icons::action(
+                "block-type",
+                active.map_or("Text", |b| b.data.kind.name()),
+                active.map_or(&g::TEXT, |b| g::block(b.data.kind)),
+                p,
+                |s, _| {
+                    if let Some(id) = s.active.clone() {
+                        s.panel = Panel::Slash {
+                            id,
+                            selected: 0,
+                            typed: false,
+                        };
+                    }
+                },
+            )
+            .child(
+                rune::icon(&g::CHEVRON_DOWN, 12.)
+                    .color(p.muted)
+                    .a11y_hidden(),
+            ),
+        )
         .child(el().w(1.0).h(16.0).fill(p.line));
     for (key, title, mark) in [
         ("bold", "Bold", Mark::Bold),
@@ -95,24 +110,26 @@ pub(super) fn toolbar(s: &State, p: Palette, width: f32) -> El {
                 },
             ));
     }
-    bar.child(super::icons::control(
-        "undo",
-        "Undo",
-        &g::UNDO,
-        p,
-        |s, tx| s.undo_document(false, tx),
-    ))
-    .child(super::icons::control(
-        "redo",
-        "Redo",
-        &g::REDO,
-        p,
-        |s, tx| s.undo_document(true, tx),
-    ))
+    bar.child(el().w(1.).h(16.).fill(p.line))
+        .child(
+            super::icons::control("undo", "Undo", &g::UNDO, p, |s, tx| {
+                s.undo_document(false, tx)
+            })
+            .disabled(s.undo.is_empty())
+            .opacity(if s.undo.is_empty() { 0.42 } else { 1. }),
+        )
+        .child(
+            super::icons::control("redo", "Redo", &g::REDO, p, |s, tx| {
+                s.undo_document(true, tx)
+            })
+            .disabled(s.redo.is_empty())
+            .opacity(if s.redo.is_empty() { 0.42 } else { 1. }),
+        )
 }
 
 struct BlockDetails<'a> {
     index: usize,
+    descendants: usize,
     number: u32,
     progress: (usize, usize),
     after_marker: Option<&'a str>,
@@ -122,12 +139,13 @@ struct BlockDetails<'a> {
 fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> El {
     let BlockDetails {
         index,
+        descendants,
         number,
         progress,
         after_marker,
         selected_text,
     } = details;
-    let id = b.data.id.clone();
+    let id: std::rc::Rc<str> = b.data.id.as_str().into();
     let edit_id = id.clone();
     let press_id = id.clone();
     let hover_id = id.clone();
@@ -140,7 +158,7 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
     let drag_id = id.clone();
     let plus_id = id.clone();
     let kind = b.data.kind;
-    let has_children = s.block_end(index) > index + 1;
+    let has_children = descendants > 0;
     let font = match kind {
         Kind::Heading1 | Kind::ToggleHeading1 => TextStyle::new(29.0, 650.0),
         Kind::Heading2 | Kind::ToggleHeading2 => TextStyle::new(23.0, 600.0),
@@ -202,7 +220,7 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
             if s.active.as_deref() != Some(&focus_id) {
                 s.panel = Panel::Closed;
             }
-            s.active = Some(focus_id.clone());
+            s.active = Some(focus_id.to_string());
         })
         .on_submit(move |s: &mut State, _| {
             s.editor_mut(&id).insert("\n");
@@ -366,11 +384,7 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
                 )),
             );
         } else if kind.is_toggle() && has_children {
-            content = content.child(label(
-                format!("{} items", s.block_end(index) - index - 1),
-                10.0,
-                p.faint,
-            ));
+            content = content.child(label(format!("{descendants} items"), 10.0, p.faint));
         }
         if kind == Kind::Callout {
             content = content.padding(14.0).radius(6.0).fill(p.tint);
@@ -386,57 +400,62 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
         content
     };
     let dragging = s.block_drag.source() == Some(b.data.id.as_str());
-    let before = s.block_drag.target() == Some(&DropPosition::Before(b.data.id.clone()));
-    let after = after_marker == Some(b.data.id.as_str());
-    let inside = s.block_drag.target() == Some(&DropPosition::Inside(b.data.id.clone()));
-    let marker = || {
-        el().key("block-drop-indicator")
-            .w_full()
-            .h(2.0)
-            .fill(p.accent)
-    };
-    let mut before_zone = col()
-        .key(format!("drop-before-{}", b.data.id))
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0);
-    let mut after_zone = col()
-        .key(format!("drop-after-{}", b.data.id))
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .justify_end();
-    if before {
-        before_zone = before_zone.child(marker());
-    }
-    if after {
-        after_zone = after_zone.child(marker());
-    }
-    let can_nest = s.can_nest_into(index);
-    let inside_zone = col()
-        .key(format!("drop-inside-{}", b.data.id))
-        .w_full()
-        .grow(0.3)
-        .min_h(0.0);
-    if inside {
-        after_zone = after_zone.child(
-            row()
+    let inside =
+        matches!(s.block_drag.target(), Some(DropPosition::Inside(id)) if id == &b.data.id);
+    // Drop targets are only queried between pressing a handle and releasing it.
+    let drop_zones = s.block_drag.has_session().then(|| {
+        let before =
+            matches!(s.block_drag.target(), Some(DropPosition::Before(id)) if id == &b.data.id);
+        let after = after_marker == Some(b.data.id.as_str());
+        let marker = || {
+            el().key("block-drop-indicator")
                 .w_full()
-                .pl(74.0 + (b.data.indent as f32 + 1.0) * 18.0)
-                .child(marker()),
-        );
-    }
-    let drop_zones = col()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .child(before_zone.grow(if can_nest { 0.35 } else { 1.0 }));
-    let drop_zones = if can_nest {
-        drop_zones.child(inside_zone)
-    } else {
-        drop_zones
-    };
-    let drop_zones = drop_zones.child(after_zone.grow(if can_nest { 0.35 } else { 1.0 }));
+                .h(2.0)
+                .fill(p.accent)
+        };
+        let mut before_zone = col()
+            .key(format!("drop-before-{}", b.data.id))
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0);
+        let mut after_zone = col()
+            .key(format!("drop-after-{}", b.data.id))
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .justify_end();
+        if before {
+            before_zone = before_zone.child(marker());
+        }
+        if after {
+            after_zone = after_zone.child(marker());
+        }
+        let can_nest = s.can_nest_into(index);
+        let inside_zone = col()
+            .key(format!("drop-inside-{}", b.data.id))
+            .w_full()
+            .grow(1. - 2. * NEST_EDGE)
+            .min_h(0.0);
+        if inside {
+            after_zone = after_zone.child(
+                row()
+                    .w_full()
+                    .pl(74.0 + (b.data.indent as f32 + 1.0) * 18.0)
+                    .child(marker()),
+            );
+        }
+        let drop_zones = col()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .child(before_zone.grow(if can_nest { NEST_EDGE } else { 1.0 }));
+        let drop_zones = if can_nest {
+            drop_zones.child(inside_zone)
+        } else {
+            drop_zones
+        };
+        drop_zones.child(after_zone.grow(if can_nest { NEST_EDGE } else { 1.0 }))
+    });
     let level = match kind {
         Kind::Heading1 | Kind::ToggleHeading1 => Some(2),
         Kind::Heading2 | Kind::ToggleHeading2 => Some(3),
@@ -455,6 +474,7 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
             });
     }
     block
+        .hover_group()
         .w_full()
         .gap(3.0)
         .py(4.0)
@@ -475,6 +495,7 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
                 p,
                 move |s, tx| s.add_block(Some(&plus_id), Kind::Text, true, tx),
             )
+            .group_opacity(if dragging { 1. } else { 0.38 }, 1.)
             .w(20.0)
             .px(0.0),
         )
@@ -488,6 +509,7 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
                     s.block_handle_click(&menu_id, tx);
                 },
             )
+            .group_opacity(if dragging { 1. } else { 0.38 }, 1.)
             .w(20.0)
             .px(0.0)
             .label("Move block or open its menu")
@@ -513,7 +535,7 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
         .child(disclosure)
         .child(content)
         // Transparent zones leave editing and selection to the inputs.
-        .child(drop_zones)
+        .children(drop_zones)
 }
 
 pub(super) fn view(s: &State, p: Palette) -> El {
@@ -558,6 +580,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
             b,
             BlockDetails {
                 index,
+                descendants: ends[index] - index - 1,
                 number: numbers[index],
                 progress: progress[index],
                 after_marker,

@@ -461,6 +461,139 @@ fn online_extensions_are_reviewed_individually_and_survive_offline_restarts() {
 }
 
 #[test]
+fn tracking_lists_only_chosen_items_and_groups_shared_dependency_versions() {
+    use crate::versions::{
+        Tab,
+        github::{Kind, Remote},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("folio.db");
+    let repos = dir.path().join("repos");
+    for name in ["chosen-app", "other-app", "ignored-app"] {
+        let project = repos.join(name);
+        std::fs::create_dir_all(project.join(".git")).unwrap();
+        std::fs::write(
+            project.join(".git/config"),
+            format!("[remote \"origin\"]\nurl = https://github.com/example/{name}.git\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            project.join("Cargo.toml"),
+            "[package]\nversion='1.0.0'\n[dependencies]\nturso='=0.8.3'\n",
+        )
+        .unwrap();
+        std::fs::write(
+            project.join("rust-toolchain.toml"),
+            "[toolchain]\nchannel='1.99.1'",
+        )
+        .unwrap();
+    }
+    // Eleven uses of the same version should produce one row and a two-digit badge.
+    for index in 0..8 {
+        let member = repos.join("other-app").join(format!("member-{index}"));
+        std::fs::create_dir(&member).unwrap();
+        std::fs::write(member.join("Cargo.toml"), "[dependencies]\nturso='=0.8.3'").unwrap();
+    }
+    let mut rt = app(&db);
+    tap(&mut rt, "library");
+    tap(
+        &mut rt,
+        "library-install-org.folio.library-org.folio.versions",
+    );
+    tap(&mut rt, "library-confirm-install");
+    wait(&mut rt, |s| !s.library.pending);
+    tap(&mut rt, "library-toggle-org.folio.versions");
+    wait(&mut rt, State::versions_enabled);
+    rt.update(|s, _| s.library.versions.watch.folder = Some(repos.clone()));
+    tap(&mut rt, "versions");
+    wait(&mut rt, State::versions_ready);
+    tap(&mut rt, "versions-ignore-project:example/ignored-app");
+    wait(&mut rt, State::versions_ready);
+    tap(&mut rt, "versions-track-project:example/chosen-app");
+    wait(&mut rt, State::versions_ready);
+    tap(&mut rt, "versions-track-turso");
+    wait(&mut rt, State::versions_ready);
+    tap(&mut rt, "versions-tab-tracking");
+
+    let assert_selection = |rt: &Runtime<State>| {
+        let v = &rt.state.library.versions;
+        assert!(v.tab == Tab::Tracking);
+        assert_eq!(v.watch.tracked(), 2);
+        assert_eq!(
+            v.sources()
+                .iter()
+                .map(|s| s.slug.as_str())
+                .collect::<Vec<_>>(),
+            ["example/chosen-app", "tursodatabase/turso"]
+        );
+        let elements = rt.elements();
+        let keys: Vec<_> = elements
+            .iter()
+            .filter_map(|el| el.key.as_deref())
+            .filter(|key| key.starts_with("versions-item-"))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "versions-item-turso",
+                "versions-item-project:example/chosen-app"
+            ]
+        );
+        let text = elements
+            .iter()
+            .filter_map(|el| el.text.as_deref())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(text.matches("Local  0.8.3").count(), 1);
+        for absent in ["other-app", "ignored-app", "Rust", "1.99.1"] {
+            assert!(
+                !text.contains(absent),
+                "{absent} leaked into Tracking: {text}"
+            );
+        }
+    };
+    assert_selection(&rt);
+    assert!(rt.find("versions-count").is_none());
+    rt.update(|s, _| {
+        let v = &mut s.library.versions;
+        for source in v.sources() {
+            v.results.insert(
+                source,
+                Ok(Remote {
+                    kind: Kind::Release,
+                    value: "v0.8.4".into(),
+                }),
+            );
+        }
+    });
+    for _ in 0..35 {
+        rt.frame(1. / 60.);
+    }
+    assert_selection(&rt);
+    assert!(rt.elements().iter().any(|e| {
+        e.key.as_deref() == Some("versions-count") && e.text.as_deref() == Some("11")
+    }));
+    let (_, row_y) = rt.find("versions").unwrap();
+    let (_, count_y) = rt.find("versions-count").unwrap();
+    assert!(
+        (count_y - row_y).abs() <= 1.,
+        "badge {count_y}, row {row_y}"
+    );
+    assert!(rt.find("versions-turso-0-prompt").is_some());
+    assert!(rt.find("versions-turso-1-prompt").is_none());
+    drop(rt);
+
+    let mut rt = app(&db);
+    tap(&mut rt, "versions");
+    wait(&mut rt, State::versions_ready);
+    assert_selection(&rt);
+    tap(&mut rt, "versions-reset-turso");
+    wait(&mut rt, State::versions_ready);
+    assert!(rt.find("versions-item-turso").is_none());
+    assert_eq!(rt.state.library.versions.sources().len(), 1);
+}
+
+#[test]
 fn versions_requires_enable_and_retains_reviewed_sources_across_restarts() {
     use crate::versions::{
         Tab,
@@ -490,9 +623,15 @@ fn versions_requires_enable_and_retains_reviewed_sources_across_restarts() {
         s.library.registry.records.contains_key(VERSIONS_ID) && !s.library.pending
     });
     assert!(rt.find("versions").is_none());
+    assert!(rt.find("extensions-header").is_none());
     tap(&mut rt, "library-tab-installed");
     tap(&mut rt, "library-toggle-org.folio.versions");
     wait(&mut rt, State::versions_enabled);
+    assert!(rt.find("extensions-header").is_some());
+    tap(&mut rt, "add-extension");
+    assert!(matches!(rt.state.panel, Panel::Library));
+    assert!(rt.state.library.tab == crate::module_library::Tab::Discover);
+    tap(&mut rt, "library-tab-installed");
     rt.update(|s, _| s.library.versions.watch.folder = Some(dir.path().into()));
     tap(&mut rt, "library-open-versions");
     wait(&mut rt, |s| s.library.versions.inventory.is_some());
@@ -520,6 +659,21 @@ fn versions_requires_enable_and_retains_reviewed_sources_across_restarts() {
     rt.set_viewport((920., 620.), 1.);
     tap(&mut rt, "versions");
     wait(&mut rt, |s| s.library.versions.inventory.is_some());
+    let elements = rt.elements();
+    let rect = |key| {
+        elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap()
+            .rect
+    };
+    assert!(
+        rect("pages-scroll")[3] >= 34.,
+        "a notebook row must still fit"
+    );
+    assert_eq!(rect("add-extension")[0], rect("new-page")[0]);
+    assert!(rect("extensions-header")[1] < rect("versions")[1]);
+    assert!(rect("versions")[1] < rect("library")[1]);
     assert!(rt.state.library.versions.watch.tab("rust") == Tab::Ignored);
     assert_eq!(rt.state.library.versions.sources(), sources);
     assert_eq!(rt.state.library.versions.watch.folder(), repos);
@@ -538,6 +692,10 @@ fn versions_requires_enable_and_retains_reviewed_sources_across_restarts() {
         rt.frame(1. / 60.);
     }
     for key in [
+        "extensions-header",
+        "add-extension",
+        "versions",
+        "library",
         "versions-check",
         "versions-folder",
         "versions-scan",
@@ -583,9 +741,31 @@ fn versions_requires_enable_and_retains_reviewed_sources_across_restarts() {
     tap(&mut rt, "versions-track-rust");
     wait(&mut rt, State::versions_ready);
     assert_eq!(rt.state.library.versions.sources().len(), 2);
+    tap(&mut rt, "versions-tab-tracking");
     std::fs::write(project.join("Cargo.toml"), "[dependencies]\nturso='=0.8.4'").unwrap();
     tap(&mut rt, "versions-scan");
-    wait(&mut rt, |s| s.library.versions.inventory.is_some());
+    assert!(rt.state.library.versions.scan.is_busy());
+    assert!(rt.find("versions-scan-loader").is_some());
+    assert!(rt.find("versions-item-turso").is_some());
+    let phase = |rt: &Runtime<State>| {
+        rt.elements()
+            .into_iter()
+            .find_map(|e| {
+                e.path
+                    .contains("versions-scan-loader")
+                    .then_some(e.loop_phase)
+                    .flatten()
+            })
+            .expect("rotating scan indicator")
+    };
+    let start = phase(&rt);
+    for _ in 0..8 {
+        rt.frame(1. / 60.);
+    }
+    assert_ne!(phase(&rt), start);
+    wait(&mut rt, State::versions_ready);
+    wait(&mut rt, |s| !s.library.versions.show_scan_icon());
+    assert!(rt.find("versions-scan-loader").is_none());
     assert!(rt.state.library.versions.results.is_empty());
     assert_eq!(
         rt.state.library.versions.inventory.as_ref().unwrap().items["turso"]
@@ -600,6 +780,7 @@ fn versions_requires_enable_and_retains_reviewed_sources_across_restarts() {
     tap(&mut rt, "library-toggle-org.folio.versions");
     wait(&mut rt, |s| !s.versions_enabled());
     assert!(rt.find("versions").is_none());
+    assert!(rt.find("sidebar-extensions").is_none());
     assert!(rt.state.library.versions.inventory.is_none());
     assert!(rt.state.library.registry.records[VERSIONS_ID].has_data());
 }

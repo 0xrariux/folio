@@ -28,7 +28,7 @@ def collect(get=fetch):
     sources = [
         ("Rust", rust, "https://static.rust-lang.org/dist/channel-rust-stable.toml", "https://doc.rust-lang.org/releases.html", "Compiler/MSRV, warnings and platform support; rebuild and run the full suite."),
         ("Turso", turso, "https://crates.io/api/v1/crates/turso", "https://github.com/tursodatabase/turso/releases", "Storage/encryption compatibility; verify old profiles and encrypted backups before changing the storage contract."),
-        ("Rune", pin, "https://api.github.com/repos/anomalyco/rune", f"https://github.com/anomalyco/rune/compare/{pin}...dev", "UI/API/rendering, drag-and-drop, packaging and vendor patches; compare changes and test Folio interactions."),
+        ("Rune", pin, "https://api.github.com/repos/anomalyco/rune", f"https://github.com/anomalyco/rune/compare/{pin}...dev", "Review UI, rendering, accessibility, drag-and-drop and packaging changes. Test Folio interactions."),
     ]
     for name, current, url, notes, impact in sources:
         try:

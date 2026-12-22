@@ -34,7 +34,7 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 |---|---|
 | Folio version | `Cargo.toml`, `Cargo.lock`, top entry of `CHANGELOG.md` |
 | Rust toolchain | `rust-toolchain.toml` |
-| Rune source and vendored patches | full SHA in `folio-update.json` and Cargo.toml; locked Git sources |
+| Rune and Rune Kit | full SHA in `folio-update.json` and `Cargo.toml`, locked Git sources |
 | Versions extension engine | full Git revision of [Folio Extensions](https://github.com/0xrariux/folio-extensions) in `Cargo.toml` and `Cargo.lock` |
 | Turso | exact dependency in `Cargo.toml` and resolved `Cargo.lock` |
 | Update protocol and trust anchor | `release.json` |
@@ -42,24 +42,24 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 | Running executable | `folio --release-info`, also embedded in `Contents/Resources/build-info.json` |
 
 The current source pins Rust **1.100.1**, Rune
-`393239ad3ca3c73b8a6a6b6668470757b31786b2`, and Turso **0.8.4** with optional
-FTS disabled. Folio 0.18.0 bundles the Versions 1.1.0 engine from
+`45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, and Turso **0.8.4** with optional
+FTS disabled. Folio 0.19.0 bundles the Versions 1.1.0 engine from
 `6f57430dc871367f28c0c044122b57d6e997f760`. It keeps the same storage contract
-as Folio 0.17.0 and 0.16.2. Upgrades
+as Folio 0.18.0, 0.17.0 and 0.16.2. Upgrades
 from Turso 0.8.3 builds follow the manual procedure in the [upgrade notes](RUNE_UPDATE.md).
 
-Rune's crate version alone is insufficient: its Git revision and vendor patches
-are part of each build. The build script checks all manifest pins and resolved
-Cargo sources, Cargo's Rune checkout, the source revision and whether Folio has
-uncommitted changes. It uses `--locked`,
-remaps local source paths out of compiler diagnostics and packages the existing
-brand icon. The public key is embedded in the executable; the private key is not.
+Rune builds are identified by their full Git revision. The build script checks
+the Rune manifest pins, resolved Cargo sources and Cargo's Rune checkout.
+It also verifies the Folio revision and checks for uncommitted changes. It uses
+`--locked`, remaps local source paths out of compiler diagnostics and packages
+the existing brand icon. The executable contains only the public key.
 
-Rune is a Git dependency fetched by Cargo, including the vendor overrides.
-A Folio checkout or worktree can build independently of other projects and their
-Rune checkouts. Keep every Rune/vendor `rev` aligned with `folio-update.json`;
-packaging rejects missing, mixed, registry or path replacements. Rune supplies
-the four AccessKit adapters as internal dependencies from the same Git revision.
+Cargo fetches Rune independently of any neighboring checkout. Keep both
+`rune` and `rune-kit` aligned with `folio-update.json`. Packaging checks
+the required window, text, rendering and accessibility components, including
+`rune-render-core`, `rune-render-fx`, `rune-runtime-paint`, `rune-a11y` and
+`rune-runtime-a11y`. It rejects missing components, duplicate sources, registry
+or path replacements and the five obsolete vendor overrides.
 
 ## Weekly intake, with approval
 

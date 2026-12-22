@@ -3,20 +3,27 @@ use crate::{
     overview::{Item, Tasks},
     state::State,
 };
-use folio::{dashboard::Summary, document::Kind, icons::controls as g, outline};
-use rune::{El, ScrollSpec, TextStyle, col, row, text_input};
+use folio::{document::Kind, icons::controls as g, model::Page, outline};
+use rune::{El, ScrollSpec, TextStyle, col, el, row};
 
-fn metric(key: &str, title: &str, count: usize, p: Palette) -> El {
+fn metric(key: &str, title: &str, count: usize, glyph: &'static rune::Icon, p: Palette) -> El {
     col()
         .key(key)
-        .grow(1.0)
-        .min_w(0.0)
-        .padding(12.0)
-        .gap(8.0)
-        .radius(7.0)
-        .border(1.0, p.line)
-        .child(label(title, 11.0, p.muted))
-        .child(label(count.to_string(), 26.0, p.ink))
+        .grow(1.)
+        .min_w(0.)
+        .padding(12.)
+        .gap(6.)
+        .radius(9.)
+        .fill(p.sidebar)
+        .border(1., p.line)
+        .child(
+            row()
+                .gap(6.)
+                .center_y()
+                .child(rune::icon(glyph, 15.).color(p.accent).a11y_hidden())
+                .child(label(title, 11., p.muted).min_w(0.).truncate()),
+        )
+        .child(label(count.to_string(), 25., p.ink).font(TextStyle::new(25., 600.)))
 }
 
 fn entry(item: &Item<'_>, task: bool, p: Palette) -> El {
@@ -40,7 +47,7 @@ fn entry(item: &Item<'_>, task: bool, p: Palette) -> El {
         .focusable(true)
         .w_full()
         .min_w(0.0)
-        .py(9.0)
+        .py(8.)
         .px(8.0)
         .gap(10.0)
         .radius(5.0)
@@ -84,7 +91,7 @@ fn entry(item: &Item<'_>, task: bool, p: Palette) -> El {
                     .truncate(),
                 )
                 .child(
-                    label(item.page.display_title(), 10.0, p.muted)
+                    label(item.page.display_title(), 11., p.muted)
                         .w_full()
                         .truncate(),
                 ),
@@ -96,72 +103,151 @@ fn entry(item: &Item<'_>, task: bool, p: Palette) -> El {
         )
 }
 
-fn section(title: &str, p: Palette) -> El {
+fn section(title: &str, tools: Option<El>, p: Palette) -> El {
     col()
+        .key(format!("overview-section-{title}"))
         .w_full()
-        .min_w(0.0)
-        .gap(6.0)
-        .padding(12.0)
-        .radius(7.0)
-        .border(1.0, p.line)
-        .child(label(title, 15.0, p.ink).role("heading").level(2))
-}
-
-pub(super) fn view(s: &State, p: Palette) -> El {
-    let summary = s.notebook_overview();
-    let mut body = col()
-        .w_full()
-        .gap(16.0)
-        .child(label("Overview", 32.0, p.ink).role("heading").level(1))
+        .min_w(0.)
+        .gap(4.)
+        .padding(12.)
+        .radius(9.)
+        .border(1., p.line)
         .child(
             row()
-                .gap(8.0)
-                .child(metric("overview-notes", "Notes", summary.notes.len(), p))
-                .child(metric("overview-tasks", "Tasks", summary.tasks.len(), p))
-                .child(metric("overview-done", "Completed", summary.done, p))
-                .child(metric(
-                    "overview-lists",
-                    "List items",
-                    summary.lists.len(),
-                    p,
-                )),
+                .h(36.)
+                .px(6.)
+                .center_y()
+                .child(
+                    label(title, 15., p.ink)
+                        .font(TextStyle::new(15., 600.))
+                        .role("heading")
+                        .level(2)
+                        .grow(1.),
+                )
+                .children(tools),
+        )
+        .child(el().h(1.).fill(p.line))
+}
+
+fn page_entry(kind: &str, page: &Page, description: String, p: Palette) -> El {
+    let id = page.id.clone();
+    row()
+        .key(format!("overview-{kind}-{id}"))
+        .role("button")
+        .label(page.display_title())
+        .focusable(true)
+        .w_full()
+        .min_w(0.)
+        .py(8.)
+        .px(8.)
+        .gap(10.)
+        .center_y()
+        .radius(5.)
+        .hover(p.tint)
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_overview_item(&id, None, tx))
+        .child(super::icons::page_icon(page, 19., p.accent, p))
+        .child(
+            col()
+                .grow(1.)
+                .min_w(0.)
+                .gap(3.)
+                .child(label(page.display_title(), 14., p.ink).w_full().truncate())
+                .children(
+                    (!description.is_empty())
+                        .then(|| label(description, 11., p.muted).w_full().truncate()),
+                ),
         )
         .child(
-            text_input(&s.overview.search, TextStyle::new(13.0, 400.0))
-                .key("overview-search")
-                .label("Search notebook overview")
-                .placeholder("Search notes and tasks…", p.faint)
-                .w_full()
-                .h(34.0)
-                .padding(8.0)
-                .radius(5.0)
-                .border(1.0, p.line)
-                .color(p.ink)
-                .caret(p.accent, p.tint)
-                .on_edit(|s: &mut State| &mut s.overview.search)
-                .on_input_change(|s: &mut State, _| s.overview.limit = 40),
-        );
+            rune::icon(&g::ARROW_UP_RIGHT, 13.)
+                .color(p.faint)
+                .a11y_hidden(),
+        )
+}
 
-    let mut tasks = section("Tasks", p);
-    let mut filters = row().gap(5.0);
+fn results(s: &State, p: Palette, width: f32) -> El {
+    let summary = s.notebook_overview();
+    let searching = !s.overview.search.text.trim().is_empty();
+    if searching
+        && summary.notes.is_empty()
+        && summary.tasks.is_empty()
+        && summary.lists.is_empty()
+        && summary.databases.is_empty()
+    {
+        return col()
+            .key("overview-empty")
+            .w_full()
+            .h(230.)
+            .center()
+            .gap(10.)
+            .radius(9.)
+            .border(1., p.line)
+            .child(rune::icon(&g::SEARCH, 26.).color(p.faint).a11y_hidden())
+            .child(label("No matches in this notebook", 16., p.ink))
+            .child(label(
+                "Try another word or clear your search.",
+                12.,
+                p.muted,
+            ))
+            .child(
+                super::action("overview-show-all", "Show all results", p, |s, tx| {
+                    s.overview.search = Default::default();
+                    s.overview.limit = 40;
+                    tx.focus("overview-search", false);
+                })
+                .fill(p.tint),
+            );
+    }
+    let mut body = col().key("overview-results").w_full().gap(16.).child(
+        row()
+            .w_full()
+            .gap(8.)
+            .child(metric(
+                "overview-notes",
+                "Notes",
+                summary.notes.len(),
+                &folio::icons::PAGE,
+                p,
+            ))
+            .child(metric(
+                "overview-tasks",
+                "Tasks",
+                summary.tasks.len(),
+                &g::CLOCK,
+                p,
+            ))
+            .child(metric(
+                "overview-done",
+                "Completed",
+                summary.done,
+                &g::CHECK,
+                p,
+            ))
+            .child(metric(
+                "overview-lists",
+                "List items",
+                summary.lists.len(),
+                &g::BULLET_LIST,
+                p,
+            )),
+    );
+    let mut filters = row().gap(2.).padding(3.).radius(8.).fill(p.sidebar);
     for (key, title, filter) in [
         ("all", "All", Tasks::All),
         ("open", "Open", Tasks::Open),
         ("done", "Done", Tasks::Done),
     ] {
+        let active = s.overview.tasks == filter;
         filters = filters.child(
-            super::action(format!("overview-filter-{key}"), title, p, move |s, _| {
+            super::button(format!("overview-filter-{key}"), title, p, move |s, _| {
                 s.overview.tasks = filter;
                 s.overview.limit = 40;
             })
-            .fill(if s.overview.tasks == filter {
-                p.tint
-            } else {
-                p.bg
-            }),
+            .h(25.)
+            .fill(if active { p.tint } else { p.sidebar })
+            .child(label(title, 12., if active { p.accent } else { p.muted })),
         );
     }
-    tasks = tasks.child(filters);
+    let mut tasks = section("Tasks", Some(filters), p);
     let visible: Vec<_> = summary
         .tasks
         .iter()
@@ -176,8 +262,10 @@ pub(super) fn view(s: &State, p: Palette) -> El {
     }
     if visible.is_empty() {
         tasks = tasks.child(label(
-            if summary.tasks.is_empty() {
-                "No tasks here yet."
+            if searching {
+                "No tasks match your search and filter."
+            } else if summary.tasks.is_empty() {
+                "No tasks yet. Add a task to a note to see it here."
             } else {
                 "No tasks match this filter."
             },
@@ -185,121 +273,87 @@ pub(super) fn view(s: &State, p: Palette) -> El {
             p.faint,
         ));
     }
-    body = body.child(tasks);
+    let mut activity = col()
+        .key("overview-activity")
+        .gap(16.)
+        .min_w(0.)
+        .child(tasks);
+    let mut pages = col().key("overview-pages").gap(16.).min_w(0.);
 
     if !summary.lists.is_empty() {
-        let mut lists = section("List items", p);
+        let mut lists = section("List items", None, p);
         for item in summary.lists.iter().take(s.overview.limit) {
             lists = lists.child(entry(item, false, p));
         }
-        body = body.child(lists);
+        activity = activity.child(lists);
     }
 
-    let mut notes = section("Notes", p);
+    if !summary.databases.is_empty() {
+        let mut databases = section("Databases", None, p);
+        let counts = super::dashboard::completion_by_database(s.pages.iter().filter(|page| {
+            !page.archived && page.protected.is_none() && !s.settings.unlocked.contains(&page.id)
+        }));
+        for page in summary.databases.iter().take(s.overview.limit) {
+            let (done, total) = counts.get(page.id.as_str()).copied().unwrap_or_default();
+            let detail = if total == 0 {
+                "No records yet".into()
+            } else {
+                format!("{done} of {total} records completed")
+            };
+            databases = databases.child(page_entry("database", page, detail, p));
+        }
+        pages = pages.child(databases);
+    }
+    let mut notes = section("Notes", None, p);
     for page in summary.notes.iter().take(s.overview.limit) {
-        let id = page.id.clone();
         let (done, total) = outline::task_totals(&page.blocks);
         let lists = page
             .blocks
             .iter()
             .filter(|b| matches!(b.kind, Kind::Bullet | Kind::Numbered))
             .count();
-        notes = notes.child(
-            row()
-                .key(format!("overview-note-{id}"))
-                .role("button")
-                .label(page.display_title())
-                .focusable(true)
-                .w_full()
-                .min_w(0.0)
-                .py(9.0)
-                .px(8.0)
-                .gap(10.0)
-                .center_y()
-                .radius(5.0)
-                .hover(p.tint)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    s.open_overview_item(&id, None, tx)
-                })
-                .child(super::icons::page_icon(page, 19.0, p.accent, p))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(3.0)
-                        .child(label(page.display_title(), 14.0, p.ink).w_full().truncate())
-                        .child(label(
-                            format!("{done}/{total} tasks · {lists} list items"),
-                            10.0,
-                            p.muted,
-                        )),
-                )
-                .child(
-                    rune::icon(&g::ARROW_UP_RIGHT, 13.0)
-                        .color(p.faint)
-                        .a11y_hidden(),
-                ),
-        );
+        let description = match (total, lists) {
+            (0, 0) => page
+                .plain_text
+                .split_whitespace()
+                .take(12)
+                .collect::<Vec<_>>()
+                .join(" "),
+            (0, _) => format!("{lists} list item{}", if lists == 1 { "" } else { "s" }),
+            (_, 0) => super::task_count(done, total),
+            _ => format!(
+                "{} · {lists} list item{}",
+                super::task_count(done, total),
+                if lists == 1 { "" } else { "s" }
+            ),
+        };
+        notes = notes.child(page_entry("note", page, description, p));
     }
     if summary.notes.is_empty() {
-        notes = notes.child(label("No notes here yet.", 12.0, p.faint));
+        notes = notes.child(label(
+            if searching {
+                "No matching notes."
+            } else {
+                "No notes yet."
+            },
+            12.,
+            p.faint,
+        ));
     }
-    body = body.child(notes);
-
-    if !summary.databases.is_empty() {
-        let mut databases = section("Databases", p);
-        for page in summary.databases.iter().take(s.overview.limit) {
-            let id = page.id.clone();
-            let records: Vec<_> = s
-                .pages
-                .iter()
-                .filter(|p| {
-                    p.parent_id.as_deref() == Some(&id)
-                        && !p.archived
-                        && p.protected.is_none()
-                        && !s.settings.unlocked.contains(&p.id)
-                })
-                .collect();
-            let stats = Summary::from_pages(&records, &s.today);
-            databases = databases.child(
-                row()
-                    .key(format!("overview-database-{id}"))
-                    .role("button")
-                    .label(page.display_title())
-                    .focusable(true)
-                    .w_full()
-                    .min_w(0.0)
-                    .py(9.0)
-                    .px(8.0)
-                    .gap(10.0)
-                    .center_y()
-                    .radius(5.0)
-                    .hover(p.tint)
-                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        s.open_overview_item(&id, None, tx)
-                    })
-                    .child(super::icons::page_icon(page, 19.0, p.accent, p))
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(3.0)
-                            .child(label(page.display_title(), 14.0, p.ink).w_full().truncate())
-                            .child(label(
-                                format!("{}/{} records completed", stats.done, stats.total),
-                                10.0,
-                                p.muted,
-                            )),
-                    )
-                    .child(
-                        rune::icon(&g::ARROW_UP_RIGHT, 13.0)
-                            .color(p.faint)
-                            .a11y_hidden(),
-                    ),
-            );
-        }
-        body = body.child(databases);
-    }
+    pages = pages.child(notes);
+    body = body.child(if width >= 820. {
+        row()
+            .w_full()
+            .gap(16.)
+            .child(activity.grow(1.))
+            .child(pages.grow(1.))
+    } else {
+        col()
+            .w_full()
+            .gap(16.)
+            .child(activity.w_full())
+            .child(pages.w_full())
+    });
     if [
         visible.len(),
         summary.lists.len(),
@@ -313,6 +367,41 @@ pub(super) fn view(s: &State, p: Palette) -> El {
             s.overview.limit += 40
         }));
     }
+    body
+}
+
+pub(super) fn view(s: &State, p: Palette, width: f32) -> El {
+    let body = col()
+        .w_full()
+        .gap(16.)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(16.)
+                .child(
+                    label("Overview", 30., p.ink)
+                        .font(TextStyle::new(30., 650.))
+                        .role("heading")
+                        .level(1)
+                        .grow(1.),
+                )
+                .child(
+                    super::search_field(
+                        "overview-search",
+                        "Search notes and tasks",
+                        &s.overview.search,
+                        |s| &mut s.overview.search,
+                        |s, tx| {
+                            s.overview.limit = 40;
+                            tx.scroll_to_y("document-scroll", 0.);
+                        },
+                        p,
+                    )
+                    .w((width * 0.42).min(360.)),
+                ),
+        )
+        .child(results(s, p, width));
     col()
         .key("notebook-overview")
         .grow(1.0)
@@ -320,7 +409,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         .min_h(0.0)
         .child(
             row()
-                .h(51.0)
+                .h(48.)
                 .px(18.0)
                 .gap(6.0)
                 .center_y()
@@ -332,7 +421,13 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                     p,
                     |s, _| s.close_overview(),
                 ))
-                .child(label("Workspace / Overview", 12.0, p.muted)),
+                .child(label("Notebook", 12., p.muted))
+                .child(
+                    rune::icon(&g::CHEVRON_RIGHT, 12.)
+                        .color(p.faint)
+                        .a11y_hidden(),
+                )
+                .child(label("Overview", 12., p.ink)),
         )
         .child(
             col()

@@ -15,28 +15,28 @@ fn dark_palettes_keep_body_text_and_accents_readable_on_all_surfaces() {
     for theme in DarkPalette::ALL {
         let p = palette(true, theme);
         for background in [p.bg, p.sidebar, p.tint] {
-            for foreground in [p.ink, p.muted, p.accent] {
+            for foreground in [p.ink, p.muted, p.accent, p.faint] {
                 assert!(
                     contrast(foreground, background) >= 4.5,
                     "{theme:?}: low text contrast"
                 );
             }
-            assert!(
-                contrast(p.faint, background) >= 3.,
-                "{theme:?}: low secondary contrast"
-            );
         }
     }
 }
 
 #[test]
-fn vanilla_keeps_text_readable_on_pastel_yellow_surfaces() {
-    let p = super::light_palette(super::LightPalette::Vanilla);
-    for background in [p.bg, p.sidebar, p.tint] {
-        for foreground in [p.ink, p.muted, p.accent] {
-            assert!(contrast(foreground, background) >= 4.5);
+fn light_palettes_keep_secondary_text_readable_on_all_surfaces() {
+    for theme in super::LightPalette::ALL {
+        let p = super::light_palette(theme);
+        for background in [p.bg, p.sidebar, p.tint] {
+            for foreground in [p.ink, p.muted, p.accent, p.faint] {
+                assert!(
+                    contrast(foreground, background) >= 4.5,
+                    "{theme:?}: low text contrast"
+                );
+            }
         }
-        assert!(contrast(p.faint, background) >= 3.);
     }
 }
 

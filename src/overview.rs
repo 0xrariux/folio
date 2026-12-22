@@ -139,6 +139,14 @@ impl State {
             if page.matches(query) {
                 summary.notes.push(page);
             }
+            if !page
+                .blocks
+                .iter()
+                .any(|b| matches!(b.kind, Kind::Todo | Kind::Bullet | Kind::Numbered))
+            {
+                continue;
+            }
+            let whole_page = query.is_empty() || fold.contains(page.display_title(), query);
             let progress = outline::task_progress(&page.blocks);
             for (block, (_, children)) in page.blocks.iter().zip(progress) {
                 let task = block.kind == Kind::Todo && children == 0;
@@ -146,10 +154,7 @@ impl State {
                 if !task && !list {
                     continue;
                 }
-                if !query.is_empty()
-                    && !fold.contains(page.display_title(), query)
-                    && !fold.contains(&block.plain_text(), query)
-                {
+                if !whole_page && !fold.contains(&block.plain_text(), query) {
                     continue;
                 }
                 if task {

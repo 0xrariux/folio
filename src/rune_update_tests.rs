@@ -105,6 +105,196 @@ fn menu_triggers_open_on_mouse_down_once_and_keep_keyboard_activation() {
 }
 
 #[test]
+fn sidebar_hides_collapsed_descendants_and_keeps_orphans_and_cycles_reachable() {
+    let mut s = base(5);
+    s.pages[1].parent_id = Some("missing".into());
+    s.pages[2].parent_id = Some(s.pages[3].id.clone());
+    s.pages[3].parent_id = Some(s.pages[2].id.clone());
+    s.pages[5].parent_id = Some(s.pages[4].id.clone());
+    let tree = |s: &State| {
+        s.sidebar_rows()
+            .into_iter()
+            .map(|r| (r.index, r.depth, r.has_children))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        tree(&s),
+        [(0, 0, true), (1, 0, false), (2, 0, true), (3, 1, true)]
+    );
+    s.collapsed.clear();
+    assert_eq!(
+        tree(&s),
+        [
+            (0, 0, true),
+            (4, 1, true),
+            (5, 2, false),
+            (1, 0, false),
+            (2, 0, true),
+            (3, 1, true)
+        ]
+    );
+    s.pages[4].archived = true;
+    assert!(tree(&s).contains(&(5, 0, false)));
+}
+
+#[test]
+fn page_filter_and_commands_are_independent_and_recover_from_empty_search() {
+    let mut rt = app(State::demo());
+    tap(&mut rt, "search");
+    rt.key(Key::Text("missing-page-xyz".into()).into());
+    rt.frame(0.);
+    assert!(rt.find("sidebar-empty").is_some());
+    tap(&mut rt, "clear-search");
+    assert!(rt.state.search.text.is_empty());
+    assert!(rt.find("page-demo-home").is_some());
+    rt.key(Key::Text("Meeting".into()).into());
+    rt.frame(0.);
+    assert_eq!(rt.state.search.text, "Meeting");
+    tap(&mut rt, "open-commands");
+    rt.key(Key::Text("no such command xyz".into()).into());
+    rt.frame(0.);
+    assert!(rt.find("palette-empty").is_some());
+    rt.key(Key::Escape.into());
+    rt.frame(0.);
+    assert_eq!(rt.state.search.text, "Meeting");
+    tap(&mut rt, "search");
+    rt.key(Key::Escape.into());
+    rt.frame(0.);
+    assert!(rt.state.search.text.is_empty());
+    tap(&mut rt, "open-dashboard");
+    tap(&mut rt, "overview-search");
+    rt.key(Key::Text("missing-note-xyz".into()).into());
+    rt.frame(0.);
+    assert!(rt.find("overview-empty").is_some());
+    assert!(rt.find("overview-results").is_none());
+    tap(&mut rt, "overview-show-all");
+    assert!(rt.find("overview-results").is_some());
+    assert!(rt.state.overview.search.text.is_empty());
+}
+
+#[test]
+fn database_controls_remain_reachable_with_either_sidebar_width() {
+    for sidebar in [180, 248, 360] {
+        let mut s = base(3);
+        s.workspace.preferences.sidebar_width = sidebar;
+        s.collection_view(View::Board);
+        let mut rt = Runtime::new(s, crate::ui::view, (920., 620.), Env::new(false, 1.));
+        rt.frame(0.);
+        for key in [
+            "open-commands",
+            "search",
+            "new-page",
+            "view-table",
+            "view-board",
+            "view-calendar",
+            "view-dashboard",
+            "collection-views",
+            "collection-search",
+            "collection-filter",
+            "collection-sort",
+            "collection-columns",
+            "new-record",
+        ] {
+            let ([x, y, w, h], _) = rt.presented(key).unwrap_or_else(|| panic!("missing {key}"));
+            let (left, right) = if matches!(key, "open-commands" | "search" | "new-page") {
+                (0., sidebar as f32)
+            } else {
+                (sidebar as f32 + 4., 920.)
+            };
+            assert!(
+                x >= left && x + w <= right + 0.5 && y + h < 581. && w >= 22.,
+                "{key} at {x},{y} {w}×{h} with sidebar {sidebar}"
+            );
+        }
+        let ([x, y, w, h], _) = rt.presented("column-Done").unwrap();
+        if sidebar <= 248 {
+            assert!(
+                x + w <= 886. && y + h <= 581.,
+                "clipped column {x},{y} {w}×{h}"
+            );
+        }
+        tap(&mut rt, "view-table");
+        assert!(rt.find("collection-table").is_some());
+    }
+}
+
+#[test]
+fn dashboard_makes_distant_records_reachable_without_building_all_rows() {
+    let mut s = base(1_000);
+    s.collection_view(View::Dashboard);
+    let mut rt = app(s);
+    assert!(rt.find("dashboard-row-record-00999").is_none());
+    reveal(&mut rt, "dashboard-details-frame");
+    reveal(&mut rt, "dashboard-slot-record-00999");
+    let ([_, y, _, h], _) = rt.presented("record-record-00999").unwrap();
+    let ([_, top, _, height], _) = rt.presented("dashboard-details").unwrap();
+    assert!(y >= top && y + h <= top + height);
+    tap(&mut rt, "record-record-00999");
+    assert_eq!(rt.state.selected.as_deref(), Some("record-00999"));
+}
+
+#[test]
+fn distant_board_cards_can_be_moved_between_columns() {
+    use folio::collection::Status;
+    let mut s = base(1_000);
+    s.collection_view(View::Board);
+    for page in s.pages.iter_mut().skip(1).step_by(2) {
+        page.properties.tags = vec!["Design".into()];
+        page.properties.due = Some("2026-11-15".into());
+    }
+    let mut rt = app(s);
+    assert!(rt.find("board-forward-record-00999").is_none());
+    reveal(&mut rt, "card-record-00999");
+    tap(&mut rt, "board-forward-record-00999");
+    assert_eq!(
+        rt.state.pages.last().unwrap().properties.status,
+        Status::InProgress
+    );
+    tap(&mut rt, "board-back-record-00999");
+    assert_eq!(
+        rt.state.pages.last().unwrap().properties.status,
+        Status::Todo
+    );
+}
+
+#[test]
+fn sidebar_follows_the_current_page_in_compact_windows_and_large_notebooks() {
+    for count in [10, 1_000] {
+        let mut s = base(count);
+        s.collapsed.clear();
+        let mut rt = Runtime::new(s, crate::ui::view, (920., 620.), Env::new(false, 1.));
+        rt.frame(0.);
+        let last = format!("record-{:05}", count - 1);
+        rt.update(|s, _| s.select(&last));
+        for _ in 0..50 {
+            rt.frame(1. / 60.);
+        }
+        let ([_, top, _, height], _) = rt.presented("pages-scroll").unwrap();
+        let ([_, y, _, h], _) = rt.presented(&format!("page-{last}")).unwrap();
+        assert!(
+            y >= top - 1. && y + h <= top + height + 1.,
+            "page {count} outside the visible sidebar"
+        );
+    }
+}
+
+#[test]
+fn large_sidebar_can_select_a_distant_page_and_switch_to_a_short_list() {
+    let mut s = base(1_000);
+    s.collapsed.clear();
+    let mut rt = app(s);
+    assert!(rt.find("page-record-00999").is_none());
+    reveal(&mut rt, "sidebar-slot-record-00999");
+    tap(&mut rt, "page-record-00999");
+    assert_eq!(rt.state.selected.as_deref(), Some("record-00999"));
+    rt.update(|s, _| s.search = TextEdit::new("Fiche 00003"));
+    rt.frame(0.);
+    reveal(&mut rt, "page-record-00003");
+    tap(&mut rt, "page-record-00003");
+    assert_eq!(rt.state.selected.as_deref(), Some("record-00003"));
+}
+
+#[test]
 fn virtual_table_reaches_unmounted_rows_and_keeps_selection_after_reordering() {
     let mut rt = app(base(1_000));
     assert!(mounted(&rt) < 100);

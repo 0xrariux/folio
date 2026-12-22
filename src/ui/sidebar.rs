@@ -1,8 +1,9 @@
 use super::{Palette, label};
-use crate::state::{Filter, Panel, State};
+use crate::state::{Filter, Panel, SidebarRow, State};
 use folio::icons::{self as glyph, controls as g};
 use folio::workspace::SidebarShortcut;
-use rune::{Align, El, ScrollSpec, Side, TextStyle, col, el, row, text, text_input};
+use rune::{Align, El, ScrollSpec, Side, TextStyle, col, el, row, text};
+use std::rc::Rc;
 
 fn sidebar_action(
     key: &str,
@@ -102,6 +103,17 @@ pub(super) fn more_menu(s: &State, p: Palette) -> El {
     ))
 }
 
+fn management_open(s: &State) -> bool {
+    matches!(
+        s.panel,
+        Panel::Settings
+            | Panel::Versions
+            | Panel::Library
+            | Panel::ModuleReview
+            | Panel::ModuleConfirm
+    )
+}
+
 fn nav(shortcut: SidebarShortcut, s: &State, p: Palette) -> El {
     use crate::entity_drag::Kind;
     let key = match shortcut {
@@ -110,17 +122,18 @@ fn nav(shortcut: SidebarShortcut, s: &State, p: Palette) -> El {
         SidebarShortcut::Favorites => "favorites",
         SidebarShortcut::Archives => "archive-filter",
     };
-    let selected = if shortcut == SidebarShortcut::Overview {
-        s.overview.open
-    } else {
-        !s.overview.open
-            && matches!(
-                (shortcut, s.filter),
-                (SidebarShortcut::AllPages, Filter::All)
-                    | (SidebarShortcut::Favorites, Filter::Favorites)
-                    | (SidebarShortcut::Archives, Filter::Archive)
-            )
-    };
+    let selected = !management_open(s)
+        && if shortcut == SidebarShortcut::Overview {
+            s.overview.open
+        } else {
+            !s.overview.open
+                && matches!(
+                    (shortcut, s.filter),
+                    (SidebarShortcut::AllPages, Filter::All)
+                        | (SidebarShortcut::Favorites, Filter::Favorites)
+                        | (SidebarShortcut::Archives, Filter::Archive)
+                )
+        };
     let source = format!("shortcut:{}", shortcut.key());
     let click_id = source.clone();
     let dragging = s
@@ -148,11 +161,13 @@ fn nav(shortcut: SidebarShortcut, s: &State, p: Palette) -> El {
         .gap(10.0)
         .center_y()
         .radius(6.0)
-        .fill(if selected || moving {
-            p.tint
-        } else {
-            p.sidebar
-        })
+        .fill(
+            if (selected && shortcut == SidebarShortcut::Overview) || moving {
+                p.tint
+            } else {
+                p.sidebar
+            },
+        )
         .opacity(if moving { 0.55 } else { 1.0 })
         .hover(p.ink.alpha(0.04))
         .cursor(if moving {
@@ -184,11 +199,22 @@ fn nav(shortcut: SidebarShortcut, s: &State, p: Palette) -> El {
                 .color(if selected { p.accent } else { p.faint })
                 .a11y_hidden(),
         )
-        .child(label(
-            shortcut.name(),
-            12.0,
-            if selected { p.accent } else { p.muted },
-        ))
+        .child(
+            label(
+                shortcut.name(),
+                12.0,
+                if selected { p.accent } else { p.muted },
+            )
+            .font(TextStyle::new(12., if selected { 600. } else { 400. })),
+        )
+        .children(
+            (selected && shortcut != SidebarShortcut::Overview).then(|| {
+                row()
+                    .grow(1.)
+                    .justify_end()
+                    .child(el().size(5., 5.).radius(2.5).fill(p.accent).a11y_hidden())
+            }),
+        )
         .child(if before {
             el().key("shortcut-drop-indicator")
                 .absolute(0.0, 0.0)
@@ -234,7 +260,11 @@ fn navigation(s: &State, p: Palette) -> El {
             .h(22.0)
             .px(10.0)
             .center_y()
-            .child(label("SHORTCUTS", 9.0, p.faint).grow(1.0))
+            .child(
+                label("SHORTCUTS", 10., p.faint)
+                    .font(TextStyle::new(10., 600.))
+                    .grow(1.0),
+            )
             .child(
                 super::icons::control(
                     "customize-navigation",
@@ -258,6 +288,57 @@ fn navigation(s: &State, p: Palette) -> El {
         shortcuts = shortcuts.child(nav(shortcut, s, p));
     }
     shortcuts
+}
+
+fn section_heading(title: &str, control: El, p: Palette, compact: bool) -> El {
+    let size = if compact { 24. } else { 30. };
+    row()
+        .center_y()
+        .child(
+            label(title, 10., p.faint)
+                .font(TextStyle::new(10., 600.))
+                .role("heading")
+                .level(2),
+        )
+        .child(el().grow(1.0))
+        .child(control.size(size, size).px(4.))
+}
+
+fn extensions(s: &State, p: Palette, compact: bool) -> El {
+    let add = super::icons::control("add-extension", "Browse extensions", &g::PLUS, p, |s, _| {
+        s.open_library();
+        s.library.tab = crate::module_library::Tab::Discover;
+        s.library.search = Default::default();
+        s.library.visible_limit = 0;
+    })
+    .disabled(s.settings.busy || s.workspace.busy);
+    let mut link = sidebar_action("versions", "Versions", &glyph::LAYERS, p, |s, _| {
+        s.open_versions()
+    })
+    .fill(if matches!(s.panel, Panel::Versions) {
+        p.tint
+    } else {
+        p.sidebar
+    });
+    let changes = s.library.versions.changes().count();
+    if changes > 0 {
+        link = link.child(el().grow(1.0)).child(
+            super::management::badge(changes.to_string(), true, p)
+                .key("versions-count")
+                .self_center(),
+        );
+    }
+    col()
+        .key("sidebar-extensions")
+        .px(16.0)
+        .pt(if compact { 2.0 } else { 6.0 })
+        .gap(if compact { 2.0 } else { 4.0 })
+        .child(
+            section_heading("EXTENSIONS", add, p, compact)
+                .key("extensions-header")
+                .px(6.0),
+        )
+        .child(link)
 }
 
 pub(super) fn navigation_menu(s: &State, p: Palette) -> El {
@@ -352,8 +433,8 @@ pub(super) fn navigation_menu(s: &State, p: Palette) -> El {
     super::panels::surface("sidebar-navigation-menu", "customize-navigation", 300.0, p).child(body)
 }
 
-pub(super) fn view(s: &State, p: Palette) -> El {
-    let rows = s.sidebar_pages();
+fn page_row(s: &State, p: Palette, item: SidebarRow) -> El {
+    let page = &s.pages[item.index];
     let dragged_page = s
         .workspace
         .entity_drag
@@ -364,155 +445,209 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 .iter()
                 .find(|page| page.id == drag.id && !page.archived)
         });
-    let mut pages = col().w_full().gap(2.0);
-    for (page, depth) in &rows {
-        let id = page.id.clone();
-        let collapse_id = id.clone();
-        let drag_id = id.clone();
-        let zone_id = id.clone();
-        let menu_id = id.clone();
-        let selected = s.selected.as_ref() == Some(&id);
-        let moving = dragged_page.is_some_and(|source| source.id == page.id);
-        let allowed = !page.archived
-            && dragged_page.is_some_and(|source| {
-                source.id != page.id && !s.ancestors(&page.id).iter().any(|id| id == &source.id)
-            });
-        let before = allowed && super::entity_target(s, &format!("tree-before-{zone_id}"));
-        let after = allowed && super::entity_target(s, &format!("tree-after-{zone_id}"));
-        let inside = allowed && super::entity_target(s, &format!("tree-inside-{zone_id}"));
-        let has_children = s
-            .pages
-            .iter()
-            .any(|child| child.parent_id.as_deref() == Some(&id) && !child.archived);
-        let toggle = if has_children {
+    let id = page.id.clone();
+    let collapse_id = id.clone();
+    let drag_id = id.clone();
+    let zone_id = id.clone();
+    let menu_id = id.clone();
+    let selected = !management_open(s) && !s.overview.open && s.selected.as_ref() == Some(&id);
+    let moving = dragged_page.is_some_and(|source| source.id == page.id);
+    let allowed = !page.archived
+        && dragged_page.is_some_and(|source| {
+            source.id != page.id && !s.ancestors(&page.id).iter().any(|id| id == &source.id)
+        });
+    let before = allowed && super::entity_target(s, &format!("tree-before-{zone_id}"));
+    let after = allowed && super::entity_target(s, &format!("tree-after-{zone_id}"));
+    let inside = allowed && super::entity_target(s, &format!("tree-inside-{zone_id}"));
+    let toggle = if item.has_children {
+        super::icons::control(
+            format!("fold-{id}"),
+            if s.collapsed.contains(&id) {
+                "Expand page"
+            } else {
+                "Collapse page"
+            },
+            if s.collapsed.contains(&id) {
+                &g::CHEVRON_RIGHT
+            } else {
+                &g::CHEVRON_DOWN
+            },
+            p,
+            move |s, _| {
+                if !s.collapsed.remove(&collapse_id) {
+                    s.collapsed.insert(collapse_id.clone());
+                }
+            },
+        )
+        .w(17.0)
+        .px(0.0)
+    } else {
+        el().w(17.0)
+    };
+    row()
+        .key(format!("page-row-{id}"))
+        .h(34.0)
+        .w_full()
+        .pl(4.0 + item.depth.min(6) as f32 * 12.0)
+        .pr(4.0)
+        .center_y()
+        .radius(6.0)
+        .hover(p.ink.alpha(0.045))
+        .hover_group()
+        .fill(if selected || moving || before || after || inside {
+            p.tint
+        } else {
+            p.sidebar
+        })
+        .opacity(if moving { 0.65 } else { 1.0 })
+        .border(if inside { 1.0 } else { 0.0 }, p.accent)
+        .child(toggle)
+        .child(
+            row()
+                .key(format!("page-{id}"))
+                .role("button")
+                .label(page.display_title())
+                .focusable(true)
+                .h_full()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(7.0)
+                .center_y()
+                .cursor(if moving {
+                    rune::Cursor::Grabbing
+                } else {
+                    rune::Cursor::Grab
+                })
+                .on_drag(move |s: &mut State, d, tx| {
+                    s.drag_entity(&drag_id, crate::entity_drag::Kind::Page, d, tx)
+                })
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    if s.entity_click(&id) {
+                        return;
+                    }
+                    s.select(&id);
+                    tx.scroll_to_y("document-scroll", 0.0);
+                    tx.instant();
+                })
+                .child(super::icons::page_icon(
+                    page,
+                    16.0,
+                    if selected { p.accent } else { p.muted },
+                    p,
+                ))
+                .child(
+                    label(
+                        page.display_title(),
+                        12.0,
+                        if selected { p.ink } else { p.muted },
+                    )
+                    .font(TextStyle::new(12., if selected { 600. } else { 400. }))
+                    .key(format!("page-label-{zone_id}"))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+                ),
+        )
+        .child(
             super::icons::control(
-                format!("fold-{id}"),
-                if s.collapsed.contains(&id) {
-                    "Expand page"
-                } else {
-                    "Collapse page"
-                },
-                if s.collapsed.contains(&id) {
-                    &g::CHEVRON_RIGHT
-                } else {
-                    &g::CHEVRON_DOWN
-                },
+                format!("page-actions-{menu_id}"),
+                "Page actions",
+                &g::MORE,
                 p,
                 move |s, _| {
-                    if !s.collapsed.remove(&collapse_id) {
-                        s.collapsed.insert(collapse_id.clone());
-                    }
+                    s.select(&menu_id);
+                    s.panel = Panel::SidebarPage(menu_id.clone());
                 },
             )
-            .w(17.0)
-            .px(0.0)
-        } else {
-            el().w(17.0)
-        };
-        pages = pages.child(
-            row()
-                .key(format!("page-row-{id}"))
-                .h(34.0)
+            .size(24.0, 26.0)
+            .px(4.0)
+            .group_opacity(0.35, 1.0)
+            .disabled(s.workspace.busy || s.settings.busy),
+        )
+        .child(if before || after {
+            el().key("page-drop-indicator")
+                .absolute(0.0, if before { 0.0 } else { 32.0 })
                 .w_full()
-                .px(4.0 + (*depth).min(6) as f32 * 12.0)
-                .center_y()
-                .radius(6.0)
-                .hover(p.ink.alpha(0.045))
-                .hover_group()
-                .fill(if selected || moving || before || after || inside {
-                    p.tint
-                } else {
-                    p.sidebar
-                })
-                .opacity(if moving { 0.65 } else { 1.0 })
-                .border(if inside { 1.0 } else { 0.0 }, p.accent)
-                .child(toggle)
+                .h(2.0)
+                .radius(1.0)
+                .fill(p.accent)
+                .a11y_hidden()
+        } else {
+            el()
+        })
+        .child(
+            col()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .child(el().key(format!("tree-before-{zone_id}")).w_full().h(8.0))
                 .child(
-                    row()
-                        .key(format!("page-{id}"))
-                        .role("button")
-                        .label(page.display_title())
-                        .focusable(true)
-                        .h_full()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(7.0)
-                        .center_y()
-                        .cursor(if moving {
-                            rune::Cursor::Grabbing
-                        } else {
-                            rune::Cursor::Grab
-                        })
-                        .on_drag(move |s: &mut State, d, tx| {
-                            s.drag_entity(&drag_id, crate::entity_drag::Kind::Page, d, tx)
-                        })
-                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                            if s.entity_click(&id) {
-                                return;
-                            }
-                            s.select(&id);
-                            tx.scroll_to_y("document-scroll", 0.0);
-                            tx.instant();
-                        })
-                        .child(super::icons::page_icon(
-                            page,
-                            16.0,
-                            if selected { p.accent } else { p.muted },
-                            p,
-                        ))
-                        .child(
-                            label(
-                                page.display_title(),
-                                12.0,
-                                if selected { p.ink } else { p.muted },
-                            )
-                            .key(format!("page-label-{zone_id}"))
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .truncate(),
-                        ),
-                )
-                .child(
-                    super::icons::control(
-                        format!("page-actions-{menu_id}"),
-                        "Page actions",
-                        &g::MORE,
-                        p,
-                        move |s, _| {
-                            s.select(&menu_id);
-                            s.panel = Panel::SidebarPage(menu_id.clone());
-                        },
-                    )
-                    .size(24.0, 26.0)
-                    .px(4.0)
-                    .group_opacity(0.35, 1.0)
-                    .disabled(s.workspace.busy || s.settings.busy),
-                )
-                .child(if before || after {
-                    el().key("page-drop-indicator")
-                        .absolute(0.0, if before { 0.0 } else { 32.0 })
+                    el().key(format!("tree-inside-{zone_id}"))
                         .w_full()
-                        .h(2.0)
-                        .radius(1.0)
-                        .fill(p.accent)
-                        .a11y_hidden()
-                } else {
-                    el()
-                })
-                .child(
-                    col()
-                        .absolute(0.0, 0.0)
-                        .w_full()
-                        .h_full()
-                        .child(el().key(format!("tree-before-{zone_id}")).w_full().h(8.0))
-                        .child(
-                            el().key(format!("tree-inside-{zone_id}"))
-                                .w_full()
-                                .grow(1.0),
-                        )
-                        .child(el().key(format!("tree-after-{zone_id}")).w_full().h(8.0)),
+                        .grow(1.0),
+                )
+                .child(el().key(format!("tree-after-{zone_id}")).w_full().h(8.0)),
+        )
+}
+
+pub(super) fn view(s: &State, p: Palette, height: f32) -> El {
+    let has_extensions = s.versions_enabled();
+    // Keep at least one notebook row accessible above the pinned extension pages.
+    let compact = height < 710.0;
+    let rows = s.sidebar_rows();
+    let empty = rows.is_empty();
+    let mut pages = col().key("sidebar-pages").w_full();
+    if rows.len() > 64 {
+        // Keep the entire small tree available to keyboard navigation. For a large
+        // notebook only materialize the rows near the viewport.
+        let rows = Rc::new(rows);
+        let keys = Rc::clone(&rows);
+        let selected = s
+            .selected
+            .as_ref()
+            .filter(|_| !management_open(s) && !s.overview.open && s.search.text.trim().is_empty())
+            .map(|id| format!("sidebar-slot-{id}"));
+        pages = pages.child(
+            col()
+                .key("sidebar-virtual-pages")
+                .w_full()
+                .growth(rune::GrowthSpec::default())
+                .reveal_selected(true)
+                .virtual_selected_row(selected.as_deref())
+                .virtual_rows(
+                    rows.len(),
+                    36.0,
+                    move |s: &State, i| {
+                        format!("sidebar-slot-{}", s.pages[keys[i].index].id).into()
+                    },
+                    move |s: &State, i| page_row(s, p, rows[i]),
                 ),
         );
+    } else {
+        pages = pages.gap(2.).children(rows.into_iter().map(|item| {
+            let id = &s.pages[item.index].id;
+            let mut row = page_row(s, p, item);
+            if s.selected.as_ref() == Some(id)
+                && s.search.text.trim().is_empty()
+                && !management_open(s)
+                && !s.overview.open
+            {
+                let key = format!("page-row-{id}");
+                row = row.child(
+                    el().key("current-page-indicator")
+                        .absolute(0., 9.)
+                        .size(3., 16.)
+                        .radius(1.5)
+                        .fill(p.accent)
+                        .a11y_hidden()
+                        .on_mount_any(move |tx| {
+                            tx.scroll_into_view_in("pages-scroll", key.clone());
+                            tx.live_only();
+                        }),
+                );
+            }
+            row
+        }));
     }
     pages = pages.child(
         el().key("tree-root")
@@ -528,17 +663,28 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                     6.0
                 },
             )
-            .fill(
-                if dragged_page.is_some() && super::entity_target(s, "tree-root") {
-                    p.tint
-                } else {
-                    rune::Color::TRANSPARENT
-                },
-            )
+            .fill(if super::entity_target(s, "tree-root") {
+                p.tint
+            } else {
+                rune::Color::TRANSPARENT
+            })
             .help("Drop here to move the page to the root"),
     );
-    if rows.is_empty() {
-        pages = pages.child(label("No pages here.", 12.0, p.faint).padding(12.0));
+    if empty {
+        let message = if !s.search.text.trim().is_empty() {
+            "No matching pages"
+        } else {
+            match s.filter {
+                Filter::All => "No pages yet",
+                Filter::Favorites => "No favorites yet",
+                Filter::Archive => "No archived pages",
+            }
+        };
+        pages = pages.child(
+            label(message, 12., p.faint)
+                .key("sidebar-empty")
+                .padding(12.),
+        );
     }
     col()
         .key("sidebar")
@@ -552,7 +698,7 @@ pub(super) fn view(s: &State, p: Palette) -> El {
         .child(
             col()
                 .px(16.0)
-                .gap(20.0)
+                .gap(if compact { 10. } else { 17. })
                 .child(
                     row()
                         .gap(9.0)
@@ -570,52 +716,46 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                         )
                         .child(text("folio").font(TextStyle::new(22.0, 600.0)).color(p.ink))
                         .child(el().grow(1.0))
-                        .child(label("WORKSPACE", 9.0, p.faint)),
+                        .child(
+                            super::button("open-commands", "Pages and commands", p, |s, tx| {
+                                s.open_palette(crate::command_palette::Mode::Commands);
+                                tx.focus("palette-search", false);
+                            })
+                            .help("Pages and commands · ⌘K")
+                            .px(2.)
+                            .child(super::keycap("⌘K", p)),
+                        ),
                 )
                 .child(
-                    row()
-                        .h(34.0)
-                        .w_full()
-                        .px(10.0)
-                        .gap(8.0)
-                        .center_y()
-                        .radius(6.0)
-                        .border(1.0, p.line)
-                        .fill(p.bg)
-                        .child(rune::icon(&g::SEARCH, 18.0).color(p.faint).a11y_hidden())
-                        .child(
-                            text_input(&s.search, TextStyle::new(12.0, 400.0))
-                                .key("search")
-                                .label("Search pages")
-                                .single_line()
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .color(p.ink)
-                                .caret(p.accent, p.tint)
-                                .placeholder("Search…", p.faint)
-                                .on_edit(|s: &mut State| &mut s.search),
-                        )
-                        .child(label("⌘K", 10.0, p.faint)),
+                    super::search_field(
+                        "search",
+                        "Search pages",
+                        &s.search,
+                        |s| &mut s.search,
+                        |_, tx| tx.scroll_to_y("pages-scroll", 0.),
+                        p,
+                    )
+                    .w_full(),
                 )
                 .child(navigation(s, p)),
         )
         .child(
-            row()
-                .px(22.0)
-                .py(12.0)
-                .center_y()
-                .child(label("YOUR NOTEBOOK", 9.0, p.faint))
-                .child(el().grow(1.0))
-                .child(super::icons::control(
-                    "new-page",
-                    "New page",
-                    &g::PLUS,
-                    p,
-                    |s, tx| {
-                        s.create(false);
-                        tx.focus("page-title", false);
-                    },
-                )),
+            section_heading(
+                "PAGES",
+                super::button("new-page", "New page", p, |s, tx| {
+                    s.create(false);
+                    tx.focus("page-title", false);
+                })
+                .help("New page · ⌘N")
+                .radius(7.)
+                .fill(p.tint)
+                .child(rune::icon(&g::PLUS, 17.).color(p.accent).a11y_hidden()),
+                p,
+                compact,
+            )
+            .key("notebook-header")
+            .px(22.0)
+            .py(if compact { 2.0 } else { 12.0 }),
         )
         .child(super::entity_scroll(
             col()
@@ -630,32 +770,14 @@ pub(super) fn view(s: &State, p: Palette) -> El {
             s,
             "pages-scroll",
         ))
+        .children(has_extensions.then(|| extensions(s, p, compact)))
         .child(
             col()
                 .padding(16.0)
+                .pt(if compact { 4.0 } else { 16.0 })
                 .pb(6.0)
-                .gap(6.0)
+                .gap(if compact { 2.0 } else { 6.0 })
                 .children(update_button(s, p))
-                .children(s.versions_enabled().then(|| {
-                    let changes = s.library.versions.changes().count();
-                    let mut link =
-                        sidebar_action("versions", "Versions", &glyph::LAYERS, p, |s, _| {
-                            s.open_versions()
-                        })
-                        .fill(if matches!(s.panel, Panel::Versions) {
-                            p.tint
-                        } else {
-                            p.sidebar
-                        });
-                    if changes > 0 {
-                        link = link.child(el().grow(1.)).child(super::management::badge(
-                            changes.to_string(),
-                            true,
-                            p,
-                        ));
-                    }
-                    link
-                }))
                 .child(
                     sidebar_action("library", "Library", &glyph::LIBRARY, p, |s, _| {
                         s.open_library()
@@ -671,13 +793,16 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                         },
                     ),
                 )
-                .child(sidebar_action(
-                    "settings",
-                    "Settings",
-                    &g::SETTINGS,
-                    p,
-                    |s, _| s.open_settings(),
-                ))
+                .child(
+                    sidebar_action("settings", "Settings", &g::SETTINGS, p, |s, _| {
+                        s.open_settings()
+                    })
+                    .fill(if matches!(s.panel, Panel::Settings) {
+                        p.tint
+                    } else {
+                        p.sidebar
+                    }),
+                )
                 .child(
                     sidebar_action("sidebar-more", "More", &g::MORE, p, |s, _| {
                         s.panel = if matches!(s.panel, Panel::SidebarMore) {
@@ -713,10 +838,6 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                         .color(p.faint)
                         .a11y_hidden(),
                 )
-                .child(
-                    label("Your notebook, on this device", 10.0, p.faint)
-                        .min_w(0.0)
-                        .truncate(),
-                ),
+                .child(label("On this device", 11.0, p.faint).min_w(0.0).truncate()),
         )
 }

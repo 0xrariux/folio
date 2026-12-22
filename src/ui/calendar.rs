@@ -7,9 +7,14 @@ use crate::{
 use chrono::{Datelike, Months};
 use rune::{El, TextStyle, col, el, row, text_input};
 
-pub(super) fn view(s: &State, p: Palette) -> El {
+pub(super) fn view(s: &State, p: Palette, records: &[&folio::model::Page]) -> El {
     let month = s.calendar_month();
-    let records = s.collection_items();
+    let mut by_day = std::collections::HashMap::new();
+    for &record in records {
+        if let Some(date) = record.properties.due.as_deref() {
+            by_day.entry(date).or_insert_with(Vec::new).push(record);
+        }
+    }
     let mut body = col().key("collection-calendar").w_full().gap(8.0).child(
         row()
             .gap(8.0)
@@ -21,7 +26,10 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 p,
                 |s, _| s.step_calendar(false),
             ))
-            .child(label(month.format("%m / %Y").to_string(), 16.0, p.ink))
+            .child(
+                label(month.format("%B %Y").to_string(), 16., p.ink)
+                    .font(TextStyle::new(16., 600.)),
+            )
             .child(icons::control(
                 "calendar-next",
                 "Next month",
@@ -29,54 +37,79 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 p,
                 |s, _| s.step_calendar(true),
             ))
-            .child(action("calendar-today", "Today", p, |s, _| {
-                s.workspace.calendar_month = s.today[..7].into()
-            })),
+            .child(el().grow(1.))
+            .child(
+                action("calendar-today", "Today", p, |s, _| {
+                    s.workspace.calendar_month = s.today[..7].into()
+                })
+                .border(1., p.line),
+            ),
     );
     let mut weekdays = row().w_full().gap(4.0);
     for day in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] {
-        weekdays = weekdays.child(label(day, 10.0, p.faint).grow(1.0).min_w(0.0));
+        weekdays = weekdays.child(
+            row()
+                .grow(1.)
+                .min_w(0.)
+                .pl(6.)
+                .child(label(day, 11., p.muted)),
+        );
     }
     body = body.child(weekdays);
     for week in calendar::days(month).chunks(7) {
         let mut line = row().w_full().gap(4.0);
-        for day in week {
+        // Keep dates aligned within each week while leaving room for up to
+        // two events and the link to any additional records.
+        let dates: Vec<_> = week
+            .iter()
+            .map(|day| day.map(|day| day.to_string()))
+            .collect();
+        let busiest = dates
+            .iter()
+            .flatten()
+            .filter_map(|date| by_day.get(date.as_str()))
+            .map(Vec::len)
+            .max()
+            .unwrap_or_default();
+        let height = match busiest {
+            0 => 46.,
+            1 => 62.,
+            2 => 88.,
+            _ => 110.,
+        };
+        for (day, date) in week.iter().zip(dates) {
             let mut cell = col()
                 .grow(1.0)
                 .min_w(0.0)
-                .h(106.0)
-                .padding(6.0)
+                .h(height)
+                .padding(5.0)
                 .gap(3.0)
                 .radius(5.0)
-                .border(1.0, p.line);
-            if let Some(day) = day {
-                let date = day.format("%Y-%m-%d").to_string();
+                .border(if day.is_some() { 1. } else { 0. }, p.line);
+            if let (Some(day), Some(date)) = (day, date) {
                 let day_date = date.clone();
+                let today = date == s.today;
+                let target = super::entity_target(s, &format!("calendar-day-{date}"));
                 cell = cell
-                    .fill(
-                        if date == s.today
-                            || super::entity_target(s, &format!("calendar-day-{date}"))
-                        {
-                            p.tint
-                        } else {
-                            p.bg
-                        },
-                    )
+                    .fill(if today || target { p.tint } else { p.bg })
+                    .border(1., if today || target { p.accent } else { p.line })
                     .child(
-                        action(
-                            format!("calendar-date-{date}"),
-                            &day.day().to_string(),
-                            p,
-                            move |s, _| s.panel = Panel::CalendarDay(day_date.clone()),
-                        )
-                        .h(18.0)
-                        .px(0.0)
-                        .justify_start(),
+                        super::button(format!("calendar-date-{date}"), &date, p, move |s, _| {
+                            s.panel = Panel::CalendarDay(day_date.clone())
+                        })
+                        .h(21.)
+                        .px(2.)
+                        .justify_start()
+                        .child(
+                            label(
+                                day.day().to_string(),
+                                12.,
+                                if today { p.accent } else { p.muted },
+                            )
+                            .font(TextStyle::new(12., if today { 650. } else { 400. })),
+                        ),
                     );
-                let matching: Vec<_> = records
-                    .iter()
-                    .filter(|p| p.properties.due.as_deref() == Some(&date))
-                    .collect();
+                let matching = by_day.get(date.as_str()).map_or(&[][..], Vec::as_slice);
                 for record in matching.iter().take(2) {
                     let id = record.id.clone();
                     let drag_id = id.clone();
@@ -93,10 +126,19 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                         )
                         .w_full()
                         .min_w(0.0)
-                        .px(3.0)
-                        .h(24.0)
+                        .px(5.)
+                        .h(23.)
                         .justify_start()
+                        .help(format!(
+                            "{} · {}",
+                            record.display_title(),
+                            record.properties.status.name()
+                        ))
                         .fill(p.sidebar)
+                        .border_sides(
+                            [0., 0., 0., 2.],
+                            super::collections::status_color(record.properties.status, p),
+                        )
                         .on_drag(move |s: &mut State, d, tx| {
                             s.drag_entity(&drag_id, entity_drag::Kind::Calendar, d, tx)
                         })
@@ -110,14 +152,20 @@ pub(super) fn view(s: &State, p: Palette) -> El {
                 if matching.len() > 2 {
                     let day_date = date.clone();
                     cell = cell.child(
-                        action(
+                        super::button(
                             format!("calendar-more-{date}"),
-                            &format!("+{} records", matching.len() - 2),
+                            &format!("Show all records for {date}"),
                             p,
                             move |s, _| s.panel = Panel::CalendarDay(day_date.clone()),
                         )
-                        .h(18.0)
-                        .px(0.0),
+                        .h(18.)
+                        .px(1.)
+                        .justify_start()
+                        .child(
+                            label(format!("+{} more", matching.len() - 2), 11., p.accent)
+                                .min_w(0.)
+                                .truncate(),
+                        ),
                     );
                 }
                 cell = cell.child(

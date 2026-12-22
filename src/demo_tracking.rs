@@ -60,7 +60,7 @@ impl State {
         page.blocks = vec![
             NoteBlock::text(
                 Kind::Callout,
-                "Drag the handle to the left of a block and drop it on the green marker. Press Escape to cancel.",
+                "Drag a block by its left handle. Release it at the insertion line or press Escape to cancel.",
             ),
             NoteBlock::text(Kind::Heading2, "Prepare the next release"),
             NoteBlock::text(Kind::Numbered, "Gather ideas and feedback"),
