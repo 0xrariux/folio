@@ -1,3 +1,19 @@
+# Dependency upgrade — December 23, 2026
+
+Folio 0.20.0 pins Rune and Rune Kit to **`6e57ad774e94b3409cd24ba138678b43e7e9ff5a`**.
+The [comparison with `45b360ca`](https://github.com/anomalyco/rune/compare/45b360cafadc85dfea7727e9eb6ed7bcc23b887c...6e57ad774e94b3409cd24ba138678b43e7e9ff5a)
+covers 221 commits. All 61 packages from Rune resolve to the same revision.
+
+The lockfile updates UUID from 1.29.3 to 1.30.0, Aegis from 0.9.22 to 0.9.23
+and Thiserror and its macro from 2.0.21 to 2.0.24. The Getrandom requirement
+now matches the locked 0.4.4. Rust 1.100.1, Turso 0.8.4 and Versions 1.1.0
+remain unchanged.
+
+The editor uses Rune's paste event and inline marks to keep an entire note
+in one rich editor. The existing `Text` value still represents that block on
+disk. The separate block importer handles explicit structured paste and
+legacy documents. The storage contract remains `turso-0.8.4-schema4-notebook7-vault1`.
+
 # Dependency upgrade — December 22, 2026
 
 Folio pins Rune and Rune Kit to **`45b360cafadc85dfea7727e9eb6ed7bcc23b887c`**.

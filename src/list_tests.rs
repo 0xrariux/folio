@@ -67,6 +67,210 @@ fn ids(rt: &Runtime<State>) -> Vec<&str> {
     rt.state.blocks.iter().map(|b| b.data.id.as_str()).collect()
 }
 
+fn paste_as_blocks(rt: &mut Runtime<State>, content: ClipboardContent) {
+    let active = rt.state.active.clone().unwrap();
+    tap(rt, &format!("handle-{active}"));
+    tap(rt, "block-paste-as-blocks");
+    let requests = rt.take_clipboard_read_requests();
+    assert_eq!(requests.len(), 1);
+    assert!(rt.complete_clipboard_read(requests[0].id, content));
+    rt.frame(0.);
+}
+
+#[test]
+fn new_notes_keep_plain_paste_and_enter_in_a_single_block() {
+    let mut s = State::demo();
+    s.create(false);
+    let id = s.blocks[0].data.id.clone();
+    let mut rt = Runtime::new(s, crate::ui::view, (920., 620.), Env::new(false, 1.));
+    rt.frame(0.);
+    assert_eq!(rt.state.blocks[0].data.kind.name(), "Note");
+    tap(&mut rt, &input_key(&id));
+    rt.paste("Été 🦀\r\n\r\n\r- détail\n1. suite\n- [x] terminé\n");
+    rt.frame(0.);
+    let expected = "Été 🦀\n\n\n- détail\n1. suite\n- [x] terminé\n";
+    assert_eq!(ids(&rt), [id.as_str()]);
+    assert_eq!(rt.state.blocks[0].edit.text, expected);
+    assert_eq!(rt.state.current().unwrap().plain_text, expected);
+    assert_eq!(rt.state.undo.len(), 1);
+    key(&mut rt, Key::Command('z'), false, true);
+    assert!(rt.state.blocks[0].edit.text.is_empty());
+    key(&mut rt, Key::Command('z'), true, true);
+    assert_eq!(rt.state.blocks[0].edit.text, expected);
+    key(&mut rt, Key::Enter, false, false);
+    key(&mut rt, Key::Text("Fin".into()), false, false);
+    assert_eq!(ids(&rt), [id.as_str()]);
+    assert_eq!(rt.state.blocks[0].edit.text, format!("{expected}\nFin"));
+    let ([_, grip, _, _], _) = rt.presented(&format!("handle-{id}")).unwrap();
+    let ([_, top, _, _], _) = rt.presented(&input_key(&id)).unwrap();
+    assert!((grip - top).abs() < 5.);
+}
+
+#[test]
+fn note_paste_replaces_a_selection_and_preserves_links_styles_and_spacing_after_reopening() {
+    let mut root = block("root", Kind::Text, 0, "");
+    root.html = "<p><em>Avant</em> ceci <u>après</u></p>".into();
+    let mut rt = app(vec![root, block("child", Kind::Bullet, 1, "Enfant")]);
+    tap(&mut rt, &input_key("root"));
+    rt.update(|s, _| s.blocks[0].edit.set_selection(6, 10));
+    rt.frame(0.);
+    let plain = "Été 🦀\n\nLire la doc\n\n\nFin";
+    rt.paste_content(ClipboardContent::new(plain).with_html(concat!(
+        "<h1><strong>Été 🦀</strong></h1>",
+        "<p>Lire <a href=\"https://example.org/\">la doc</a></p>",
+        "<p><em>Fin</em></p>"
+    )));
+    rt.frame(0.);
+    assert_eq!(ids(&rt), ["root", "child"]);
+    assert_eq!(rt.state.active.as_deref(), Some("root"));
+    let caret = 6 + plain.len();
+    assert_eq!(rt.state.blocks[0].edit.range(), (caret, caret));
+    assert_eq!(rt.state.undo.len(), 1);
+    let page = rt.state.selected.clone().unwrap();
+    rt.update(|s, _| {
+        s.select("demo-home");
+        s.select(&page);
+    });
+    let note = &rt.state.blocks[0];
+    assert_eq!(note.edit.text, format!("Avant {plain} après"));
+    assert_eq!(note.data.kind, Kind::Text);
+    assert_eq!(rt.state.blocks[1].data.indent, 1);
+    for markup in [
+        "<em>Avant</em>",
+        "<strong>Été 🦀</strong>",
+        "<a href=\"https://example.org/\">la doc</a>",
+        "<em>Fin</em>",
+        "<u>après</u>",
+    ] {
+        assert!(note.data.html.contains(markup), "{}", note.data.html);
+    }
+}
+
+#[test]
+fn grip_switches_from_a_list_to_a_note_and_back_without_losing_text() {
+    let mut rt = app_at(vec![block("root", Kind::Bullet, 0, "Texte")], (920., 620.));
+    tap(&mut rt, "handle-root");
+    tap(&mut rt, "block-note");
+    assert_eq!(rt.state.blocks[0].data.kind, Kind::Text);
+    assert_eq!(rt.state.blocks[0].edit.text, "Texte");
+    tap(&mut rt, "handle-root");
+    assert!(rt.find("block-paste-as-blocks").is_some());
+    tap(&mut rt, "block-note");
+    rt.paste("\nSuite\nFin");
+    rt.frame(0.);
+    assert_eq!(ids(&rt), ["root"]);
+    assert_eq!(rt.state.blocks[0].edit.text, "Texte\nSuite\nFin");
+    tap(&mut rt, "handle-root");
+    tap(&mut rt, "block-convert");
+    tap(&mut rt, "slash-Bullet");
+    assert_eq!(rt.state.blocks[0].data.kind, Kind::Bullet);
+    rt.paste("\nSecond");
+    rt.frame(0.);
+    assert_eq!(rt.state.blocks.len(), 2);
+    assert!(rt.state.blocks.iter().all(|b| b.data.kind == Kind::Bullet));
+    assert_eq!(rt.state.blocks[1].edit.text, "Second");
+}
+
+#[test]
+fn pasting_directly_after_plus_replaces_the_slash_and_keeps_one_note() {
+    let mut rt = app(vec![block("root", Kind::Text, 0, "Avant")]);
+    tap(&mut rt, "add-after-root");
+    rt.paste("Suite\n\nFin");
+    rt.frame(0.);
+    assert!(matches!(rt.state.panel, Panel::Closed));
+    assert_eq!(rt.state.blocks.len(), 2);
+    assert_eq!(rt.state.blocks[0].edit.text, "Avant");
+    assert_eq!(rt.state.blocks[1].edit.text, "Suite\n\nFin");
+    assert_eq!(rt.state.blocks[1].data.kind, Kind::Text);
+}
+
+#[test]
+fn adjacent_old_blocks_can_be_merged_from_the_grip_and_undone_once() {
+    let mut first = block("first", Kind::Text, 0, "");
+    first.html = "<p><strong>Début</strong></p>".into();
+    let mut last = block("last", Kind::Bullet, 0, "");
+    last.html = "<p><em>Fin 🦀</em></p>".into();
+    let mut rt = app_at(
+        vec![
+            first,
+            block("gap", Kind::Text, 0, ""),
+            last,
+            block("task", Kind::Todo, 0, "À garder"),
+        ],
+        (920., 620.),
+    );
+    let original = rt.state.current().unwrap().blocks.clone();
+    rt.physical_input(rune::PhysicalInput::Modifiers(Mods {
+        cmd: true,
+        logo: true,
+        ..Default::default()
+    }));
+    tap(&mut rt, "handle-first");
+    rt.physical_input(rune::PhysicalInput::Modifiers(Mods {
+        shift: true,
+        ..Default::default()
+    }));
+    tap(&mut rt, "handle-last");
+    rt.physical_input(rune::PhysicalInput::Modifiers(Mods::default()));
+    rt.frame(0.);
+    assert!(rt.find("selection-merge-note").is_some());
+    tap(&mut rt, "handle-first");
+    tap(&mut rt, "block-merge-note");
+    assert_eq!(ids(&rt), ["first", "task"]);
+    assert_eq!(rt.state.blocks[0].edit.text, "Début\n\nFin 🦀");
+    assert!(
+        rt.state.blocks[0]
+            .data
+            .html
+            .contains("<strong>Début</strong>")
+    );
+    assert!(rt.state.blocks[0].data.html.contains("<em>Fin 🦀</em>"));
+    assert_eq!(rt.state.blocks[1].data, original[3]);
+    assert!(rt.state.selection.ids.is_empty());
+    assert_eq!(rt.state.undo.len(), 1);
+    key(&mut rt, Key::Command('z'), false, true);
+    assert_eq!(rt.state.current().unwrap().blocks, original);
+}
+
+#[test]
+fn merge_skips_gaps_tasks_and_nested_content() {
+    let mut rt = app(vec![
+        block("first", Kind::Text, 0, "Avant"),
+        block("parent", Kind::Text, 0, "Parent"),
+        block("child", Kind::Text, 1, "Enfant"),
+        block("task", Kind::Todo, 0, "Tâche"),
+        block("last", Kind::Text, 0, "Après"),
+    ]);
+    for pair in [
+        ["first", "last"],
+        ["first", "parent"],
+        ["parent", "child"],
+        ["task", "last"],
+    ] {
+        rt.update(move |s, tx| {
+            s.selection.ids = pair.into_iter().map(String::from).collect();
+            assert!(s.mergeable_notes().is_none());
+            s.merge_selected_notes(tx);
+        });
+        assert_eq!(rt.state.blocks.len(), 5);
+        assert!(rt.state.undo.is_empty());
+    }
+}
+
+#[test]
+fn pasting_shortcuts_does_not_change_note_type_or_open_a_menu() {
+    let mut rt = app(vec![block("root", Kind::Text, 0, "")]);
+    tap(&mut rt, &input_key("root"));
+    for text in ["- ", "1. ", "/todo", "[] "] {
+        rt.paste(text);
+        rt.frame(0.);
+        assert_eq!(rt.state.blocks[0].data.kind, Kind::Text);
+        assert_eq!(rt.state.blocks[0].edit.text, text);
+        assert!(matches!(rt.state.panel, Panel::Closed));
+        key(&mut rt, Key::Command('z'), false, true);
+    }
+}
+
 #[test]
 fn toggle_commands_create_children_and_keyboard_exits_an_empty_nested_list() {
     let mut rt = app(vec![block("root", Kind::Text, 0, "")]);
@@ -335,7 +539,8 @@ fn rich_paste_keeps_headings_and_a_trailing_rule_as_blocks_without_hiding_text()
     tap(&mut rt, &input_key("root"));
     rt.update(|s, _| s.blocks[0].edit.set_caret(0));
     rt.frame(0.0);
-    rt.paste_content(
+    paste_as_blocks(
+        &mut rt,
         ClipboardContent::new("Début\nIntroduction\nDétail\n")
             .with_html("<p>Début</p><h2><em>Introduction</em></h2><h5>Détail</h5><hr>"),
     );
@@ -370,7 +575,7 @@ fn rich_paste_keeps_headings_and_a_trailing_rule_as_blocks_without_hiding_text()
     assert_eq!(rt.state.blocks[0].edit.text, "suite");
     rt.update(|s, _| s.blocks[0].edit.set_caret(2));
     rt.frame(0.0);
-    rt.paste_content(ClipboardContent::new("\n").with_html("<hr>"));
+    paste_as_blocks(&mut rt, ClipboardContent::new("\n").with_html("<hr>"));
     rt.frame(0.0);
     assert_eq!(rt.state.blocks.len(), 3);
     assert_eq!(rt.state.blocks[0].edit.text, "su");
@@ -384,7 +589,8 @@ fn pasting_a_styled_divider_keeps_the_following_text_plain() {
     tap(&mut rt, &input_key("root"));
     rt.update(|s, _| s.blocks[0].edit.set_caret(5));
     rt.frame(0.0);
-    rt.paste_content(
+    paste_as_blocks(
+        &mut rt,
         ClipboardContent::new("…\n\njuste")
             .with_html(r#"<p><em>…</em></p><hr style="font-weight:bold"><p>juste</p>"#),
     );
@@ -403,7 +609,8 @@ fn paste_creates_real_list_items_preserves_rich_selection_and_undo_is_atomic() {
     tap(&mut rt, &input_key("root"));
     rt.update(|s, _| s.blocks[0].edit.set_caret(6));
     rt.frame(0.0);
-    rt.paste_content(
+    paste_as_blocks(
+        &mut rt,
         ClipboardContent::new("été\ndemain")
             .with_html("<p><strong>été 🦀</strong></p><p><em>demain</em></p>"),
     );
@@ -432,7 +639,10 @@ fn paste_creates_real_list_items_preserves_rich_selection_and_undo_is_atomic() {
     });
     rt.frame(0.0);
     tap(&mut rt, &input_key("root"));
-    rt.paste("3. Première\n    - Sous-liste\n4. Deuxième\n- [x] Validée\n");
+    paste_as_blocks(
+        &mut rt,
+        ClipboardContent::new("3. Première\n    - Sous-liste\n4. Deuxième\n- [x] Validée\n"),
+    );
     rt.frame(0.0);
     assert_eq!(rt.state.blocks.len(), 4);
     assert_eq!(rt.state.blocks[0].data.kind, Kind::Numbered);
@@ -626,7 +836,10 @@ fn opening_an_existing_note_compacts_empty_paragraphs_with_undo_and_keeps_struct
 fn paste_compacts_blank_runs_keeps_the_active_editor_and_undo_restores_the_original() {
     let mut rt = app(vec![block("root", Kind::Text, 0, "")]);
     tap(&mut rt, &input_key("root"));
-    rt.paste("First\n\n\n\nSecond\n\n\n\n");
+    paste_as_blocks(
+        &mut rt,
+        ClipboardContent::new("First\n\n\n\nSecond\n\n\n\n"),
+    );
     rt.frame(0.0);
     assert_eq!(
         rt.state

@@ -3,7 +3,7 @@ use crate::{
     state::{Panel, State},
 };
 use folio::document::{Kind, NoteBlock};
-use rune::{Env, Key, Runtime, TextEdit};
+use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
 fn app() -> Runtime<State> {
     let mut s = State::demo();
@@ -92,7 +92,13 @@ fn splitting_and_merging_preserve_unicode_and_inline_marks() {
         s.focus_active(tx);
     });
     rt.frame(0.0);
-    rt.key(Key::Enter.into());
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods {
+            cmd: true,
+            ..Default::default()
+        },
+    });
     rt.frame(0.0);
     assert_eq!(rt.state.blocks[0].edit.text, "été ");
     assert_eq!(rt.state.blocks[1].edit.text, "🦀 demain");

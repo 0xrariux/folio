@@ -42,10 +42,10 @@ See [Apple's guidance](https://support.apple.com/en-us/102445).
 | Running executable | `folio --release-info`, also embedded in `Contents/Resources/build-info.json` |
 
 The current source pins Rust **1.100.1**, Rune
-`45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, and Turso **0.8.4** with optional
-FTS disabled. Folio 0.19.0 bundles the Versions 1.1.0 engine from
+`6e57ad774e94b3409cd24ba138678b43e7e9ff5a`, and Turso **0.8.4** with optional
+FTS disabled. Folio 0.20.0 bundles the Versions 1.1.0 engine from
 `6f57430dc871367f28c0c044122b57d6e997f760`. It keeps the same storage contract
-as Folio 0.18.0, 0.17.0 and 0.16.2. Upgrades
+as Folio 0.19.0, 0.18.0, 0.17.0 and 0.16.2. Upgrades
 from Turso 0.8.3 builds follow the manual procedure in the [upgrade notes](RUNE_UPDATE.md).
 
 Rune builds are identified by their full Git revision. The build script checks

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.20.0
+
+### Write and paste in one note
+
+- **Note** is the default text block. Paste several paragraphs with their
+  blank lines, links and inline styles under a single six-dot handle. Enter
+  adds a line. Command-Enter starts a separate block.
+- Use the six-dot menu to **Turn into a note** or **Paste as separate blocks**.
+  Lists and tasks still accept one item per line.
+- Select adjacent notes, bullets or numbered items and choose **Merge into
+  one note** to reunite a previous paste. One Undo restores the original blocks.
+- Update Rune and Rune Kit to `6e57ad77` and UUID to 1.30.0. The notebook
+  storage format stays compatible with Folio 0.19.0.
+
+**Apple Silicon · macOS 13 or later.** The update manifest is signed.
+The app uses an ad-hoc signature and is not notarized by Apple.
+[Installation and update guide](https://github.com/0xrariux/folio/blob/v0.20.0/docs/RELEASES.md).
+
 ## 0.19.0
 
 ### Faster notebooks and a refreshed workspace

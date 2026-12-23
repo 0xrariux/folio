@@ -575,23 +575,18 @@ impl State {
                 true
             }
             Key::Enter if event.mods.cmd => {
-                if self
+                match self
                     .blocks
                     .iter()
-                    .any(|b| b.data.id == id && b.data.kind.is_toggle())
+                    .find(|b| b.data.id == id)
+                    .map(|b| b.data.kind)
                 {
-                    self.toggle_block(id, tx);
-                    true
-                } else if self
-                    .blocks
-                    .iter()
-                    .any(|b| b.data.id == id && b.data.kind == Kind::Todo)
-                {
-                    self.check_task(id);
-                    true
-                } else {
-                    false
+                    Some(Kind::Text) => self.split_block(id, tx),
+                    Some(Kind::Todo) => self.check_task(id),
+                    Some(kind) if kind.is_toggle() => self.toggle_block(id, tx),
+                    _ => return false,
                 }
+                true
             }
             Key::Command('z') => {
                 self.undo_document(event.mods.shift, tx);
@@ -611,7 +606,7 @@ impl State {
                 if self
                     .blocks
                     .iter()
-                    .any(|b| b.data.id == id && b.data.kind == Kind::Code)
+                    .any(|b| b.data.id == id && matches!(b.data.kind, Kind::Text | Kind::Code))
                 {
                     return false;
                 }

@@ -3,10 +3,10 @@ use crate::{
     state::{Panel, State},
 };
 use folio::{
-    document::{Kind, NoteBlock, join_rich, rich_slice},
+    document::{Kind, NoteBlock, join_rich, join_rich_parts, rich_slice},
     outline::{self, MAX_INDENT},
 };
-use rune::{ClipboardContent, TextEdit, Tx};
+use rune::{ClipboardContent, Mark, MarkRange, TextEdit, Tx};
 
 impl State {
     /// Compact only empty paragraph leaves; never discard a heading, task, asset
@@ -420,14 +420,76 @@ impl State {
         }
     }
 
-    pub fn paste_blocks(&mut self, id: &str, content: &ClipboardContent, tx: &mut Tx) -> bool {
+    pub fn paste_into_block(&mut self, id: &str, content: &ClipboardContent, tx: &mut Tx) -> bool {
         let Some(index) = self
             .blocks
             .iter()
-            .position(|b| b.data.id == id && b.data.kind != Kind::Code)
+            .position(|b| b.data.id == id && b.data.kind.has_editor())
         else {
             return false;
         };
+        match self.blocks[index].data.kind {
+            Kind::Text => self.paste_inline(index, content),
+            Kind::Code => return false,
+            _ => self.paste_blocks(index, content, tx),
+        }
+        true
+    }
+
+    pub fn request_block_paste(&mut self, id: String, tx: &mut Tx) {
+        self.selection.clear();
+        self.panel = Panel::Closed;
+        self.focus_active(tx);
+        let page = self.selected.clone();
+        tx.read_clipboard(move |s: &mut State, content, tx| {
+            if !s.settings.locked
+                && s.selected == page
+                && s.active.as_ref() == Some(&id)
+                && s.current()
+                    .is_some_and(|p| !p.archived && p.protected.is_none())
+                && let Some(index) = s
+                    .blocks
+                    .iter()
+                    .position(|b| b.data.id == id && b.data.kind == Kind::Text)
+            {
+                s.paste_blocks(index, content, tx);
+            }
+        });
+    }
+
+    fn paste_inline(&mut self, index: usize, content: &ClipboardContent) {
+        let block = &mut self.blocks[index];
+        let plain = content.text().replace("\r\n", "\n").replace('\r', "\n");
+        let rich = content.html().map(inline_html);
+        if plain.is_empty() && rich.as_ref().is_none_or(|edit| edit.text.is_empty()) {
+            return;
+        }
+        // The + button starts a slash command. Pasting there should replace its prompt.
+        if matches!(&self.panel, Panel::Slash { id, typed: true, .. } if id == &block.data.id)
+            && block.edit.text == "/"
+        {
+            block.edit.set_selection(0, 1);
+        }
+        if let Some(fragment) = rich.filter(|edit| !edit.marks().is_empty() || plain.is_empty()) {
+            let fragment = with_clipboard_spacing(fragment, &plain);
+            let original = &block.edit;
+            let (a, b) = original.range();
+            let left = rich_slice(original, 0..a);
+            let right = rich_slice(original, b..original.text.len());
+            // Only keep inline styles. List, heading and rule structure belongs to block paste.
+            let mut edit = join_rich_parts([&left, &fragment, &right], "");
+            edit.focused = original.focused;
+            edit.set_caret(a + fragment.text.len());
+            block.edit = edit;
+        } else {
+            block.edit.paste(&plain);
+        }
+        self.active = Some(block.data.id.clone());
+        self.panel = Panel::Closed;
+        self.commit_blocks(true);
+    }
+
+    fn paste_blocks(&mut self, index: usize, content: &ClipboardContent, tx: &mut Tx) {
         // Rune sanitizes HTML; its legacy importer keeps rich marks and list levels.
         let mut pasted = if let Some(html) = content.html() {
             folio::document::import_legacy(html)
@@ -462,34 +524,7 @@ impl State {
                 .collect()
         };
         if pasted.len() <= 1 && !pasted.first().is_some_and(|b| b.kind == Kind::Divider) {
-            if let Some(html) = content.html() {
-                let mut fragment = TextEdit::from_html(html);
-                let plain = content.text();
-                if fragment.marks().is_empty() && !plain.is_empty() {
-                    fragment = TextEdit::new(plain).rich();
-                } else if !plain.is_empty() && plain.trim() == fragment.text.trim() {
-                    // HTML collapses edge whitespace; keep the clipboard's exact text there.
-                    let start = fragment.text.len() - fragment.text.trim_start().len();
-                    let end = fragment.text.trim_end().len().max(start);
-                    let core = rich_slice(&fragment, start..end);
-                    let leading = &plain[..plain.len() - plain.trim_start().len()];
-                    let trailing = &plain[plain.trim_end().len()..];
-                    fragment = join_rich(&TextEdit::new(leading), &core, "");
-                    fragment = join_rich(&fragment, &TextEdit::new(trailing), "");
-                }
-                let original = &self.blocks[index].edit;
-                let (a, b) = original.range();
-                let left = rich_slice(original, 0..a);
-                let right = rich_slice(original, b..original.text.len());
-                let mut edit = join_rich(&join_rich(&left, &fragment, ""), &right, "");
-                edit.focused = original.focused;
-                edit.set_caret(a + fragment.text.len());
-                self.blocks[index].edit = edit;
-                self.active = Some(id.into());
-                self.commit_blocks(true);
-                return true;
-            }
-            return false;
+            return self.paste_inline(index, content);
         }
         if content.text().ends_with('\n')
             && pasted
@@ -508,7 +543,7 @@ impl State {
             pasted.push(NoteBlock::new(Kind::Text));
         }
         if pasted.len() <= 1 {
-            return false;
+            return self.paste_inline(index, content);
         }
         let mut counters = [0_u32; MAX_INDENT as usize + 1];
         for b in &mut pasted {
@@ -540,7 +575,7 @@ impl State {
             }
         }
         let first = pasted.first_mut().expect("at least two blocks");
-        first.id = id.into();
+        first.id = original_data.id;
         if !empty {
             first.kind = base_kind;
             first.checked = original_data.checked;
@@ -568,7 +603,6 @@ impl State {
         self.commit_blocks(true);
         tx.focus(input_key(&last_id), false);
         tx.scroll_into_view(format!("block-{last_id}"));
-        true
     }
 
     pub fn visible_blocks(&self) -> Vec<bool> {
@@ -580,6 +614,58 @@ impl State {
             .order()
             .collect()
     }
+}
+
+fn inline_html(html: &str) -> TextEdit {
+    let edit = TextEdit::from_html(html);
+    // Rune gives headings implicit bold. Keep that emphasis when dropping the heading level.
+    if !edit.blocks().iter().any(|block| block.is_heading()) {
+        return edit;
+    }
+    let mut marks = edit.marks().to_vec();
+    marks.extend(
+        edit.paragraphs()
+            .into_iter()
+            .filter(|p| p.block.is_heading())
+            .map(|p| MarkRange::new(p.range, Mark::Bold)),
+    );
+    TextEdit::from_parts(&edit.text, marks, vec![])
+}
+
+// Browsers often put one break between HTML paragraphs but two in the plain copy.
+// Match the words before mapping inline marks onto the clipboard's original spacing.
+fn with_clipboard_spacing(rich: TextEdit, plain: &str) -> TextEdit {
+    if plain.is_empty()
+        || plain == rich.text
+        || !plain.split_whitespace().eq(rich.text.split_whitespace())
+    {
+        return rich;
+    }
+    let mut source = 0;
+    let mut target = 0;
+    let mut words = Vec::new();
+    for word in rich.text.split_whitespace() {
+        source = rich.text.len() - rich.text[source..].trim_start().len();
+        target = plain.len() - plain[target..].trim_start().len();
+        words.push((source..source + word.len(), target));
+        source += word.len();
+        target += word.len();
+    }
+    let marks = rich
+        .marks()
+        .iter()
+        .filter_map(|mark| {
+            let first = words.partition_point(|(word, _)| word.end <= mark.start);
+            let end = words.partition_point(|(word, _)| word.start < mark.end);
+            let covered = &words[first..end];
+            let (a, start) = covered.first()?;
+            let (b, last) = covered.last()?;
+            let start = start + mark.start.saturating_sub(a.start);
+            let end = last + (mark.end.min(b.end) - b.start);
+            Some(MarkRange::new(start..end, mark.mark.clone()))
+        })
+        .collect();
+    TextEdit::from_parts(plain, marks, vec![])
 }
 
 // Shared by interactive Markdown shortcuts and plain-text list paste.

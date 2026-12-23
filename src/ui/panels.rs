@@ -3,6 +3,7 @@ use crate::{
     editor::input_key,
     state::{Panel, State},
 };
+use folio::document::Kind;
 use folio::icons::controls as g;
 use folio::templates::Template;
 use rune::{Align, Color, El, ScrollSpec, Side, col, el, row};
@@ -340,7 +341,44 @@ fn block_menu(s: &State, id: &str, p: Palette) -> El {
             };
         },
     )];
-    if block.kind != folio::document::Kind::Todo && s.can_nest_into(index) {
+    if s.selection.ids.contains(id) && s.mergeable_notes().is_some() {
+        entries.push(icon_item(
+            "block-merge-note",
+            "Merge into one note",
+            &g::TEXT,
+            p,
+            State::merge_selected_notes,
+        ));
+    } else if block.kind == Kind::Text {
+        entries.push(super::icons::option(
+            "block-note",
+            "Note · keep lines together",
+            true,
+            p,
+            |s, tx| {
+                s.panel = Panel::Closed;
+                s.focus_active(tx);
+            },
+        ));
+        let id = id.to_string();
+        entries.push(icon_item(
+            "block-paste-as-blocks",
+            "Paste as separate blocks",
+            &g::COPY,
+            p,
+            move |s, tx| s.request_block_paste(id.clone(), tx),
+        ));
+    } else if block.kind.has_editor() {
+        let id = id.to_string();
+        entries.push(icon_item(
+            "block-note",
+            "Turn into a note",
+            &g::TEXT,
+            p,
+            move |s, tx| s.set_list_kind(&id, Kind::Text, tx),
+        ));
+    }
+    if block.kind != Kind::Todo && s.can_nest_into(index) {
         let id = id.to_string();
         entries.push(icon_item(
             "block-task",
@@ -348,7 +386,7 @@ fn block_menu(s: &State, id: &str, p: Palette) -> El {
             &g::CHECK,
             p,
             move |s, tx| {
-                s.set_list_kind(&id, folio::document::Kind::Todo, tx);
+                s.set_list_kind(&id, Kind::Todo, tx);
             },
         ));
     }
@@ -361,6 +399,9 @@ fn block_menu(s: &State, id: &str, p: Palette) -> El {
             &g::CHEVRON_LEFT,
         ),
     ] {
+        if outdent && block.indent == 0 {
+            continue;
+        }
         let id = id.to_string();
         entries.push(icon_item(key, title, glyph, p, move |s, tx| {
             s.indent_block(&id, outdent, tx);
@@ -381,10 +422,10 @@ fn block_menu(s: &State, id: &str, p: Palette) -> El {
             "Add a subtask",
             &g::CHECK,
             p,
-            move |s, tx| s.add_child_kind(&id, folio::document::Kind::Todo, tx),
+            move |s, tx| s.add_child_kind(&id, Kind::Todo, tx),
         ));
     }
-    if block.kind == folio::document::Kind::Numbered {
+    if block.kind == Kind::Numbered {
         let id = id.to_string();
         let restart = block.number_start.is_none();
         entries.push(icon_item(

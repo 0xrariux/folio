@@ -65,6 +65,14 @@ pub(super) fn blocks(s: &State, p: Palette) -> El {
             move |s, _| s.transform_selected(kind),
         ));
     }
+    if s.mergeable_notes().is_some() {
+        types = types.child(action(
+            "selection-merge-note",
+            "Merge into one note",
+            p,
+            State::merge_selected_notes,
+        ));
+    }
     types = types
         .child(el().grow(1.0))
         .child(icons::control(

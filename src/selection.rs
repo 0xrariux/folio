@@ -2,7 +2,7 @@ use crate::{
     editor::EditorBlock,
     state::{Panel, State},
 };
-use folio::document::{Kind, NoteBlock, rich_slice};
+use folio::document::{Kind, NoteBlock, join_rich_parts, rich_slice};
 use rune::{ClipboardContent, InputPress, Key, Mods, PointerEvent, Tx};
 use std::{collections::BTreeSet, ops::Range};
 
@@ -318,6 +318,46 @@ impl State {
         }
         self.commit_blocks(true);
     }
+
+    /// Only merge adjacent, explicitly selected leaves. Never absorb a folded
+    /// subtree, a task's completion state or an embedded file into plain text.
+    pub fn mergeable_notes(&self) -> Option<Range<usize>> {
+        let ids = &self.selection.ids;
+        if ids.len() < 2 {
+            return None;
+        }
+        let start = self.blocks.iter().position(|b| ids.contains(&b.data.id))?;
+        let end = start + ids.len();
+        let indent = self.blocks[start].data.indent;
+        let selected = self.blocks.get(start..end)?;
+        if self.blocks.get(end).is_some_and(|b| b.data.indent > indent)
+            || !selected.iter().all(|b| {
+                ids.contains(&b.data.id)
+                    && b.data.indent == indent
+                    && matches!(b.data.kind, Kind::Text | Kind::Bullet | Kind::Numbered)
+                    && b.data.target_id.is_none()
+                    && b.data.asset.is_none()
+                    && b.data.embedded.is_none()
+            })
+        {
+            return None;
+        }
+        Some(start..end)
+    }
+
+    pub fn merge_selected_notes(&mut self, tx: &mut Tx) {
+        let Some(range) = self.mergeable_notes() else {
+            return;
+        };
+        let joined = join_rich_parts(self.blocks[range.clone()].iter().map(|b| &b.edit), "\n");
+        let first = &mut self.blocks[range.start];
+        first.edit = joined;
+        let id = first.data.id.clone();
+        self.blocks.drain(range.start + 1..range.end);
+        self.selection.clear();
+        self.set_list_kind(&id, Kind::Text, tx);
+    }
+
     pub fn move_selected(&mut self, down: bool) {
         let indices = self.selected_indices();
         if indices.is_empty() {
@@ -414,9 +454,14 @@ impl State {
                         s.paste_selected(tx);
                     } else if let Some(id) = s.active.clone() {
                         s.selection.clear();
-                        if !s.paste_blocks(&id, content, tx) {
-                            s.editor_mut(&id).insert(content.text());
-                            s.block_changed(&id);
+                        if !s.paste_into_block(&id, content, tx)
+                            && let Some(code) = s
+                                .blocks
+                                .iter_mut()
+                                .find(|b| b.data.id == id && b.data.kind == Kind::Code)
+                        {
+                            code.edit.paste(content.text());
+                            s.commit_blocks(true);
                         }
                     }
                 });

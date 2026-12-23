@@ -1,6 +1,6 @@
 # Folio guide
 
-Folio 0.16 is a local native notebook built with Rust, Rune and Turso.
+Folio is a local native notebook built with Rust, Rune and Turso.
 The interface, templates and documentation are in English.
 [Back to README](../README.md)
 
@@ -95,14 +95,19 @@ window focus loss or dropping outside the editor cancels the gesture.
 Drop on the middle of an item to nest beneath it. Its highlight and the
 "Nest inside" preview confirm the target. Drop near the top or bottom to reorder.
 
-Enter splits text with its styles. Headings continue as text; lists and tasks
-continue their current type. Enter in an empty nested item outdents it, and in
-an empty root list returns to text. Shift-Enter inserts a line inside a block;
-Enter in code does the same. Tab and Shift-Tab indent and outdent a subtree.
-Backspace at the beginning of an item outdents it or converts a root list to text.
-Consecutive empty paragraphs are reduced to one when opening or editing a note.
-Undo can restore the original spacing. Repeated Enter on an empty paragraph
-stays on that line; empty tasks, headings, code and parents retain their content.
+**Note** is the default block for writing. Enter adds a line inside the note.
+Command-Enter splits it at the cursor and keeps the formatting on both sides.
+Use **Turn into a note** in the six-dot menu to switch an existing list item
+or heading to this mode. You can also choose **Note** in the toolbar or type
+`/note` or `/text` in an empty block.
+
+Enter after a heading starts a note. Lists and tasks continue their current
+type. Enter in an empty nested item outdents it. Enter in an empty root list
+returns to a note. Shift-Enter inserts a line inside a block, as does Enter
+in code. Tab and Shift-Tab indent and outdent a subtree. Backspace at the
+beginning of an item outdents it or converts a root list to a note.
+Folio combines consecutive empty text blocks when opening or editing a page.
+Blank lines inside a note stay in place.
 
 Items with children, toggles and collapsible headings retain their open state.
 Their chevrons hide or show descendants without changing nested toggle states. Enter in a toggle title
@@ -144,10 +149,14 @@ At the beginning of an empty text block, type a prefix followed by a space:
 | Three backticks | Code |
 | `---` | Divider |
 
-Pasting multiple lines creates separate blocks in one undo step. HTML lists keep
-styles and indentation; plain lists recognize prefixes and four spaces or a tab
-per level. Pasting into code keeps its line breaks in one block. Hidden content
-remains searchable and is exported; toggles become HTML `<details>` in Markdown.
+Paste into a **Note** to keep paragraphs, blank lines, links and inline formatting
+in one editable block. A single Command-Z undoes the paste. To turn the clipboard
+into individual blocks, open the six-dot menu and choose **Paste as separate
+blocks**. This applies to one paste. Lists and tasks already use this behavior.
+HTML lists keep their styles and indentation. Plain lists recognize prefixes
+and four spaces or a tab per level. Code keeps its line breaks in one block.
+Hidden content remains searchable and is exported. Toggles become HTML
+`<details>` in Markdown.
 
 Drag over the text to select part of a block or a passage across several blocks.
 Command-C copies the selected passage with inline formatting. Use Command-V
@@ -156,6 +165,11 @@ to paste it.
 Command-click grips to select blocks, or Shift-click for a range. Selection
 commands copy, paste, duplicate, transform, move or delete subtrees in one undo
 step. Internal block paste creates fresh identifiers. Escape clears selection.
+
+To reunite an earlier paste, Command-click the first grip and Shift-click the
+last. Choose **Merge into one note** from the selection toolbar or the six-dot
+menu of a selected block. This works for adjacent notes, bullets and numbered
+items at the same level with no children. Undo restores the separate blocks.
 
 | Shortcut | Action |
 |---|---|
@@ -166,7 +180,7 @@ step. Internal block paste creates fresh identifiers. Escape clears selection.
 | Command-D in a block | Duplicate block and descendants |
 | Tab / Shift-Tab | Indent / outdent group |
 | Option-Shift-Up / Down | Move group among siblings |
-| Command-Enter | Check a task or toggle collapsed state |
+| Command-Enter | Split a note, check a task or toggle collapsed state |
 | Command-Z / Command-Shift-Z | Undo / redo in the current document |
 | F6 / Shift-F6 | Move between navigation and content |
 

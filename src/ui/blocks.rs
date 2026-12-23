@@ -32,7 +32,7 @@ pub(super) fn toolbar(s: &State, p: Palette, width: f32) -> El {
         .child(
             super::icons::action(
                 "block-type",
-                active.map_or("Text", |b| b.data.kind.name()),
+                active.map_or(Kind::default().name(), |b| b.data.kind.name()),
                 active.map_or(&g::TEXT, |b| g::block(b.data.kind)),
                 p,
                 |s, _| {
@@ -187,10 +187,10 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
         )
         .caret(p.accent, p.text_selection())
         .placeholder(
-            if kind == Kind::Code {
-                "Write some code…"
-            } else {
-                "Write, or type / to insert a block…"
+            match kind {
+                Kind::Text => "Write or paste a note, or type / for blocks…",
+                Kind::Code => "Write some code…",
+                _ => "Write, or type / to insert a block…",
             },
             p.faint,
         )
@@ -209,12 +209,19 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
             }
         })
         .on_input_change(move |s: &mut State, tx| {
-            s.block_changed(&change_id);
+            if tx.input_cause() == Some(rune::InputCause::Paste) {
+                // Only typing should turn a Markdown prefix into a list or open the slash menu.
+                s.commit_blocks(true);
+            } else {
+                s.block_changed(&change_id);
+            }
             if s.active.as_deref() != Some(&change_id) {
                 s.focus_active(tx);
             }
         })
-        .on_input_paste(move |s: &mut State, content, tx| s.paste_blocks(&paste_id, content, tx))
+        .on_input_paste(move |s: &mut State, content, tx| {
+            s.paste_into_block(&paste_id, content, tx)
+        })
         .on_input_key(move |s: &mut State, event, tx| s.block_key(&key_id, event, tx))
         .on_press(move |s: &mut State| {
             if s.active.as_deref() != Some(&focus_id) {
@@ -473,6 +480,12 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
                 b.edit.text.clone()
             });
     }
+    // Keep the grip beside the first line, even when a note is taller than the window.
+    block = if kind == Kind::Text && b.edit.text.contains('\n') {
+        block.items_start()
+    } else {
+        block.center_y()
+    };
     block
         .hover_group()
         .w_full()
@@ -486,7 +499,6 @@ fn block(s: &State, b: &EditorBlock, details: BlockDetails<'_>, p: Palette) -> E
                 rune::Color::TRANSPARENT
             },
         )
-        .center_y()
         .child(
             super::icons::control(
                 format!("add-after-{}", b.data.id),

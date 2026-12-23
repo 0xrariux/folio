@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Kind {
+    // Keep the existing on-disk name. A note can contain many lines in its rich editor.
     #[default]
     Text,
     Heading1,
@@ -57,7 +58,7 @@ impl Kind {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Text => "Text",
+            Self::Text => "Note",
             Self::Heading1 => "Heading 1",
             Self::Heading2 => "Heading 2",
             Self::Heading3 => "Heading 3",
@@ -106,7 +107,7 @@ impl Kind {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::Text => "Just an idea",
+            Self::Text => "Keep all lines and paragraphs in one block",
             Self::Heading1 => "A large section heading",
             Self::Heading2 => "A medium heading",
             Self::Heading3 => "A small heading",
@@ -131,7 +132,7 @@ impl Kind {
 
     pub fn matches(self, query: &str) -> bool {
         let aliases = match self {
-            Self::Text => "paragraph texte",
+            Self::Text => "notes text texte paragraph paragraphe multiline",
             Self::Heading1 => "h1 heading title titre",
             Self::Heading2 => "h2 heading titre",
             Self::Heading3 => "h3 heading titre",
@@ -342,19 +343,28 @@ pub fn import_legacy(html: &str) -> Vec<NoteBlock> {
 }
 
 pub fn join_rich(left: &TextEdit, right: &TextEdit, separator: &str) -> TextEdit {
-    let offset = left.text.len() + separator.len();
-    let mut marks = left.marks().to_vec();
-    marks.extend(
-        right
-            .marks()
-            .iter()
-            .map(|mark| MarkRange::new(mark.start + offset..mark.end + offset, mark.mark.clone())),
-    );
-    TextEdit::from_parts(
-        format!("{}{separator}{}", left.text, right.text),
-        marks,
-        vec![Block::Paragraph],
-    )
+    join_rich_parts([left, right], separator)
+}
+
+pub fn join_rich_parts<'a>(
+    parts: impl IntoIterator<Item = &'a TextEdit>,
+    separator: &str,
+) -> TextEdit {
+    let mut text = String::new();
+    let mut marks = Vec::new();
+    for (i, part) in parts.into_iter().enumerate() {
+        if i > 0 {
+            text.push_str(separator);
+        }
+        let offset = text.len();
+        text.push_str(&part.text);
+        marks.extend(
+            part.marks().iter().map(|mark| {
+                MarkRange::new(mark.start + offset..mark.end + offset, mark.mark.clone())
+            }),
+        );
+    }
+    TextEdit::from_parts(text, marks, vec![Block::Paragraph])
 }
 
 #[derive(Serialize, Deserialize)]
